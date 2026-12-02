@@ -2,12 +2,11 @@
 
 **Risk-aware maintenance planning for simulated turbofan engines**
 
+![Pixel-art passenger jet climbing past a mountain range at sunset.](docs/assets/aircraft-flyby.gif)
+
 Can remaining useful life (RUL) estimates help schedule maintenance within fleet capacity and reduce expected costs and unplanned failures? AeroMaintain studies this question using NASA’s FD001 trajectories.
 
 [Results](#results) · [Run locally](#run-locally) · [Figures](#presentation-figures) · [Roadmap](#roadmap)
-
-[![Sensor 11’s median rises as simulated failure approaches across 100 training engines.](docs/assets/sensor-11.gif)](results/phase1/sensor_near_failure.png)
-
 
 ## Results
 
@@ -49,7 +48,7 @@ python3.9 -m venv .venv
 
 Both commands accept `--data-dir` and `--output-dir`. Results are saved to `results/phase1/` and `results/phase2/` by default.
 
-To regenerate the README animation, run `.venv/bin/python -m src.animate_degradation`.
+To regenerate the pixel-art flyby, run `.venv/bin/python -m src.animate_aircraft`.
 
 ## Presentation figures
 
