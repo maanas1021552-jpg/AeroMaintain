@@ -1,15 +1,25 @@
 """Draw an original pixel-art flyby for the README with Pillow."""
 
-from math import cos, sin, tau
+from math import sin, tau
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-OUTPUT = Path(__file__).resolve().parents[1] / "docs/assets/aeromaintain-sprite-fleet.gif"
+OUTPUT = Path(__file__).resolve().parents[1] / "docs/assets/aeromaintain-eight-ship-flyby.gif"
 WIDTH, HEIGHT = 320, 112
 FRAME_COUNT = 120
 WORDMARK = "AeroMaintain"
 WORDMARK_FONT = ImageFont.load_default_imagefont()
+FLEET = (
+    (30, 68, "airliner"),
+    (86, 91, "crosswing"),
+    (142, 60, "racer"),
+    (198, 86, "interceptor"),
+    (254, 66, "courier"),
+    (310, 90, "twinpod"),
+    (366, 61, "shuttle"),
+    (422, 84, "saucer"),
+)
 
 
 def make_wordmark() -> Image.Image:
@@ -20,7 +30,7 @@ def make_wordmark() -> Image.Image:
 
 
 def draw_wordmark(image: Image.Image, mask: Image.Image, frame: int) -> None:
-    x, y = 1, 1
+    x, y = 84 - mask.width // 2, 21 - mask.height // 2
     outline = Image.new("L", (mask.width + 2, mask.height + 2))
     outline.paste(mask, (1, 1))
     image.paste("#1e2545", (x - 1, y, x + mask.width + 1, y + mask.height + 2),
@@ -44,65 +54,6 @@ def draw_wordmark(image: Image.Image, mask: Image.Image, frame: int) -> None:
         draw.polygon([(left + 9, 0), (left + 9 + width, 0),
                       (left + width, mask.height), (left, mask.height)], fill=color)
     image.paste(glass, (x, y), mask)
-
-
-def draw_turbofan(frame: int) -> Image.Image:
-    """Draw a cutaway-style nacelle with an animated front fan."""
-    sprite = Image.new("RGBA", (62, 34))
-    draw = ImageDraw.Draw(sprite)
-    draw.polygon([(15, 2), (39, 2), (58, 10), (61, 14), (61, 21),
-                  (55, 26), (38, 31), (15, 31)], fill="#283858")
-    draw.polygon([(17, 4), (38, 4), (55, 11), (59, 15), (59, 20),
-                  (53, 24), (37, 28), (15, 28)], fill="#879bc4")
-    draw.polygon([(20, 5), (38, 5), (54, 12), (24, 12)], fill="#d5ecf9")
-    draw.polygon([(24, 21), (57, 18), (53, 24), (37, 28), (21, 28)], fill="#4d648e")
-    draw.line((31, 15, 55, 15), fill="#f5cb91", width=2)
-    for x in (35, 40, 45):
-        draw.line((x, 13, x, 19), fill="#5f769b")
-    draw.ellipse((1, 1, 31, 32), fill="#202846")
-    draw.ellipse((2, 2, 29, 30), fill="#d7edfb")
-    draw.ellipse((4, 4, 27, 28), fill="#617da9")
-    draw.ellipse((6, 6, 25, 26), fill="#233757")
-    for blade in range(7):
-        angle = (blade / 7 + (frame % 12) / 84) * tau
-        tip = (16 + round(9 * cos(angle)), 16 + round(9 * sin(angle)))
-        root = (16 + round(3 * cos(angle - 0.7)), 16 + round(3 * sin(angle - 0.7)))
-        draw.line([root, tip], fill="#a8d7ee", width=2)
-    draw.ellipse((13, 13, 19, 19), fill="#becee6")
-    draw.point((15, 14), fill="#ffffff")
-    return sprite
-
-
-def draw_logo(image: Image.Image, wordmark: Image.Image, frame: int) -> None:
-    glass = Image.new("RGBA", (wordmark.width + 2, wordmark.height + 2))
-    draw_wordmark(glass, wordmark, frame)
-    fan = draw_turbofan(frame)
-    letter_count = len(WORDMARK)
-    glass_edges = [0, *[1 + round(WORDMARK_FONT.getlength(WORDMARK[:index]) * 2)
-                        for index in range(1, letter_count)], glass.width]
-    fan_edges = [round(fan.width * index / letter_count) for index in range(letter_count + 1)]
-    glass_left = 84 - glass.width // 2
-    fan_left = 84 - fan.width // 2
-    elapsed = min(frame - 40, 116 - frame)
-
-    for index in range(letter_count):
-        # Stagger left to right. Each glyph travels to a separate section of the engine.
-        progress = max(0, min(1, (elapsed - index) / 15))
-        progress = progress * progress * (3 - 2 * progress)
-        start, end = glass_edges[index:index + 2]
-        target, target_end = fan_edges[index:index + 2]
-        glyph = glass.crop((start, 0, end, glass.height))
-        component = fan.crop((target, 0, target_end, fan.height))
-        left = round((glass_left + start) * (1 - progress) + (fan_left + target) * progress)
-        width = round(glyph.width * (1 - progress) + component.width * progress)
-        height = round(glass.height * (1 - progress) + fan.height * progress)
-        lift = round(6 * sin(progress * tau / 2)) * (1 if index % 2 else -1)
-        position = (left, 21 - height // 2 + lift)
-        for tile, opacity in ((glyph, 1 - progress), (component, progress)):
-            if opacity:
-                tile = tile.resize((width, height), Image.Resampling.NEAREST)
-                alpha = tile.getchannel("A").point(lambda value: round(value * opacity))
-                image.paste(tile, position, alpha)
 
 
 def draw_engine_trail(draw: ImageDraw.ImageDraw, x: int, y: int, frame: int) -> None:
@@ -163,6 +114,64 @@ def draw_aircraft(draw: ImageDraw.ImageDraw, x: int, y: int, style: str) -> None
         draw.rectangle((x + dx, y, x + dx + 1, y + 1), fill="#465f79")
 
 
+def draw_starfighter(draw: ImageDraw.ImageDraw, x: int, y: int, style: str) -> None:
+    """Draw compact sci-fi silhouettes using the banner's original sprite palette."""
+    def polygon(points: list[tuple[int, int]], color: str) -> None:
+        draw.polygon([(x + dx, y + dy) for dx, dy in points], fill=color)
+
+    def line(points: list[tuple[int, int]], color: str, width: int = 1) -> None:
+        draw.line([(x + dx, y + dy) for dx, dy in points], fill=color, width=width)
+
+    if style == "crosswing":
+        for direction in (-1, 1):
+            tip = direction * 12
+            polygon([(-23, tip), (-9, tip), (3, direction * 2), (-11, direction * 3)],
+                    "#262a46")
+            polygon([(-21, tip - direction), (-10, tip - direction),
+                     (-1, direction * 2), (-10, direction * 4)], "#e9decd")
+            line([(-21, tip - direction * 2), (-13, tip - direction * 2)], "#d75e5b", 2)
+            line([(-24, tip), (-5, tip)], "#8298b6")
+        polygon([(-22, -3), (0, -4), (24, 0), (21, 3), (-20, 4)], "#2b314e")
+        polygon([(-19, -2), (0, -3), (22, 0), (19, 2), (-19, 3)], "#f6ead9")
+        polygon([(0, -3), (7, -2), (11, 0), (1, 0)], "#577193")
+        line([(-21, 1), (-10, 1)], "#db6a5e", 2)
+        line([(-23, 0), (-21, 0)], "#ffc1b0", 2)
+    elif style == "interceptor":
+        polygon([(-24, -8), (-14, -10), (-12, -4), (8, -4), (26, 0),
+                 (24, 4), (-12, 6), (-21, 10), (-27, 7), (-16, 1)], "#232b49")
+        polygon([(-22, -7), (-15, -8), (-11, -2), (8, -3), (23, 0),
+                 (21, 2), (-12, 4), (-22, 8), (-24, 7), (-13, 1)], "#95cf81")
+        polygon([(-6, -2), (4, -3), (12, 0), (-2, 0)], "#e2f3af")
+        line([(-15, 3), (12, 2)], "#466f70")
+    elif style == "twinpod":
+        line([(-11, -7), (-3, 8)], "#343857", 3)
+        for dx, dy in [(-3, -7), (0, 7)]:
+            polygon([(-24 + dx, dy - 2), (-9 + dx, dy - 3), (9 + dx, dy - 2),
+                     (12 + dx, dy), (8 + dx, dy + 2), (-23 + dx, dy + 2)], "#30304e")
+            line([(-23 + dx, dy), (8 + dx, dy)], "#fbc679", 2)
+            line([(-24 + dx, dy + 1), (-18 + dx, dy + 1)], "#f17b5f")
+        polygon([(-12, -3), (7, -4), (23, 0), (18, 4), (-12, 4)], "#593b52")
+        polygon([(-10, -2), (6, -3), (19, 0), (15, 2), (-10, 2)], "#e88f50")
+        line([(0, -1), (10, -1)], "#ffe0a1")
+    elif style == "shuttle":
+        polygon([(-23, 2), (-15, -12), (-9, -12), (0, -4), (15, -2),
+                 (23, 3), (21, 6), (0, 8), (-22, 7)], "#283852")
+        polygon([(-20, 2), (-14, -10), (-10, -10), (0, -2), (15, 0),
+                 (20, 3), (18, 5), (-18, 5)], "#dce9ef")
+        polygon([(-12, -8), (-6, -5), (-2, -1), (-12, 0)], "#74a8ce")
+        line([(10, 1), (16, 2)], "#3e577f", 2)
+        line([(-19, 4), (-6, 4)], "#6fc5e9", 2)
+    else:
+        polygon([(-26, 2), (-17, -3), (-8, -4), (-3, -9), (8, -10),
+                 (16, -5), (25, -2), (27, 2), (19, 7), (-14, 8), (-24, 5)], "#3a294c")
+        polygon([(-23, 2), (-16, -2), (-6, -3), (0, -8), (8, -8),
+                 (14, -4), (23, -1), (24, 2), (18, 5), (-14, 6)], "#faadc4")
+        polygon([(-4, -3), (1, -7), (7, -7), (12, -4), (9, -2)], "#786baf")
+        line([(-18, 4), (18, 3)], "#b562a0", 2)
+        for dx in (-15, -7, 2, 10, 17):
+            line([(dx, 4), (dx + 2, 4)], "#ffe0bc")
+
+
 def draw_landscape(draw: ImageDraw.ImageDraw, frame: int) -> None:
     for top, bottom, color in [
         (0, 21, "#2c365c"), (22, 37, "#4b4c73"), (38, 52, "#716185"),
@@ -201,13 +210,15 @@ def render() -> None:
         draw_landscape(draw, frame)
         # Each aircraft wraps while fully offscreen. Staggered lanes keep traffic moving.
         span = WIDTH + 128
-        for offset, height, style in [(80, 67, "airliner"), (230, 89, "racer"),
-                                      (380, 76, "courier")]:
+        for offset, height, style in FLEET:
             x = (offset + frame * span // FRAME_COUNT) % span - 64
             y = height + round(2 * sin(tau * (frame + offset) / 30))
             draw_engine_trail(draw, x, y, frame)
-            draw_aircraft(draw, x, y, style)
-        draw_logo(image, wordmark, frame)
+            if style in ("airliner", "racer", "courier"):
+                draw_aircraft(draw, x, y, style)
+            else:
+                draw_starfighter(draw, x, y, style)
+        draw_wordmark(image, wordmark, frame)
         frames.append(image.resize((WIDTH * 3, HEIGHT * 3), Image.Resampling.NEAREST))
 
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
