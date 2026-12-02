@@ -88,6 +88,21 @@ Illustrative costs are $20,000 for planned service plus $500 per unused operatin
 
 The risk-triggered policy had the lowest simulated cost at all four disruption assumptions tested ($0 to $60,000 per failure). The replay assumes immediate service, unlimited capacity, and a single event per engine. The final policy backtest will use the reserved engines. [Policy metrics](results/phase3/policy_metrics.csv) · [Sensitivity plot](results/phase3/cost_sensitivity.png)
 
+### Phase 4 · Stress-test service capacity
+
+The same 20 development engines start together. Crossing the 50% risk threshold enters an engine into the service queue. Each planned job occupies one bay for 10 cycles. A bay can take another job at the end of that interval. A failure at the start of a cycle takes priority over service and incurs the unplanned event cost. Unplanned repairs are outside the planned bay queue in this scenario.
+
+First-come-first-served uses request time. Highest-risk-first uses the latest out-of-fold 20-cycle risk, with request time and engine ID breaking ties. The replay uses realized RUL to record outcomes and costs.
+
+| Bays | First come · failures / cost per engine | Highest risk · failures / cost per engine |
+| ---: | ---: | ---: |
+| 1 | 7 / $53,025 | 7 / $52,625 |
+| 2 | 1 / $33,800 | 0 / $28,800 |
+| 4 | 0 / $32,000 | 0 / $32,000 |
+| 20 | 0 / $32,175 | 0 / $32,175 |
+
+At two bays, highest-risk-first avoided one failure while increasing mean wait from 4.75 to 6.75 cycles. Its lower simulated cost than immediate service comes from using more remaining life before removing engines. These results describe a synchronized development-fleet scenario with hypothetical service times and costs. [Comparison plot](results/phase4/capacity_comparison.png) · [Summary metrics](results/phase4/capacity_metrics.csv) · [Engine event log](results/phase4/capacity_events.csv)
+
 ## Run locally
 
 Place `train_FD001.txt`, `test_FD001.txt`, and `RUL_FD001.txt` in `data/raw/`. Git ignores these files. The commands below were verified with Python 3.9.
@@ -104,9 +119,10 @@ python3.9 -m venv .venv
 .venv/bin/python -m src.predict_rul
 .venv/bin/python -m src.failure_risk
 .venv/bin/python -m src.simulation
+.venv/bin/python -m src.capacity_replay
 ```
 
-Analysis results are saved under `results/phase1/`, `results/phase2/`, and `results/phase3/`. Run each command with `--help` to see its data and output options.
+Analysis results are saved under `results/`. Run each command with `--help` to see its data and output options. For example, use `--bays 1 2 4 --duration 10` to customize the capacity replay.
 
 To regenerate the pixel-art flyby, run `.venv/bin/python -m src.animate_aircraft`.
 
@@ -149,4 +165,4 @@ probability = predict_failure_risk(calibrator, predicted_cycles)
 | Data validation and exploration | Complete | Validated trajectories and degradation figures |
 | RUL modeling | In progress | Age-only, linear, and tree models compared on a fixed validation split |
 | Failure risk and maintenance policy | Development complete | 20-cycle risk estimate, cost model, and three policy baselines |
-| Scheduling and dashboard | Planned | Capacity-constrained schedules and an interactive dashboard |
+| Scheduling and dashboard | In progress | Capacity stress test, followed by schedule optimization and a dashboard |

@@ -1,0 +1,9 @@
+policy,engines,unplanned_failures,mean_unused_cycles,mean_cost,bays,duration,risk_threshold,peak_waiting,mean_wait_cycles,failures_while_waiting
+first_come,20,7,10.05,53025.00,1,10,0.50,7,14.30,7
+highest_risk,20,7,9.25,52625.00,1,10,0.50,7,15.10,7
+first_come,20,1,19.60,33800.00,2,10,0.50,4,4.75,1
+highest_risk,20,0,17.60,28800.00,2,10,0.50,4,6.75,0
+first_come,20,0,24.00,32000.00,4,10,0.50,2,0.35,0
+highest_risk,20,0,24.00,32000.00,4,10,0.50,2,0.35,0
+first_come,20,0,24.35,32175.00,20,10,0.50,0,0.00,0
+highest_risk,20,0,24.35,32175.00,20,10,0.50,0,0.00,0

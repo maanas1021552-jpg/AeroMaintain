@@ -48,18 +48,24 @@ def summarize(events: pd.DataFrame, costs: MaintenanceCosts) -> pd.DataFrame:
     ).reset_index()
 
 
-def evaluate(
-    data_dir: Path, model_path: Path, output_dir: Path,
-    costs: MaintenanceCosts, fixed_age: int, risk_threshold: float,
-) -> pd.DataFrame:
-    if fixed_age < 1 or not 0 <= risk_threshold <= 1:
-        raise ValueError("Fixed age must be positive and risk threshold must be between 0 and 1")
+def development_risk(data_dir: Path, model_path: Path) -> tuple[pd.DataFrame, pd.Series]:
+    """Return complete development trajectories and out-of-fold pre-failure risk."""
     train, _, _ = load_fd001(data_dir)
     split = train["engine_id"].map(split_engines(pd.Index(train["engine_id"])))
     development = train.loc[split.eq("validation")]
     operating = development.loc[development["rul"].gt(0)]
     point_rul = predict_rul(joblib.load(model_path), operating)
     risk = cross_fit(point_rul, operating["rul"].le(HORIZON), operating["engine_id"])["sigmoid"]
+    return development, risk
+
+
+def evaluate(
+    data_dir: Path, model_path: Path, output_dir: Path,
+    costs: MaintenanceCosts, fixed_age: int, risk_threshold: float,
+) -> pd.DataFrame:
+    if fixed_age < 1 or not 0 <= risk_threshold <= 1:
+        raise ValueError("Fixed age must be positive and risk threshold must be between 0 and 1")
+    development, risk = development_risk(data_dir, model_path)
     triggers = {
         "run_to_failure": pd.Series(False, index=development.index),
         "fixed_age": development["cycle"].ge(fixed_age),
