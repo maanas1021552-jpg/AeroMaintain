@@ -1,0 +1,9 @@
+model,cohort,engines,rows,mae_cycles,rmse_cycles,mean_error_cycles,overestimate_fraction
+random_forest_current,all_cycles,20,4217,26.2771,34.5489,1.3908,0.5269
+random_forest_current,rul_0_to_30,20,620,7.0379,10.1964,4.1396,0.6613
+random_forest_history,all_cycles,20,4217,27.7070,37.3486,1.2640,0.5148
+random_forest_history,rul_0_to_30,20,620,6.7805,10.4339,3.5417,0.6145
+xgboost_current,all_cycles,20,4217,27.1649,35.2476,1.0868,0.5243
+xgboost_current,rul_0_to_30,20,620,7.1225,10.4635,3.4880,0.6387
+xgboost_history,all_cycles,20,4217,29.9770,40.1907,2.4714,0.5196
+xgboost_history,rul_0_to_30,20,620,7.1768,10.6061,4.2586,0.6758

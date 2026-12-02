@@ -35,16 +35,20 @@ def predict_linear(fit: pd.DataFrame, target: pd.Series, validation: pd.DataFram
     return predictions.clip(lower=0)
 
 
-def compare(data_dir: Path, output_dir: Path) -> pd.DataFrame:
+def model_inputs(data_dir: Path):
+    """Build matched feature sets from the fitting and validation engines."""
     train, _, _ = load_fd001(data_dir)
     split = train["engine_id"].map(split_engines(pd.Index(train["engine_id"])))
     fit = train.loc[split.eq("fit")]
     validation = train.loc[split.eq("validation")]
     sensors = [sensor for sensor in SENSORS if fit[sensor].nunique() > 1]
-    fit_features = make_features(fit, sensors)
-    validation_features = make_features(validation, sensors)
+    return fit["rul"], validation, make_features(fit, sensors), make_features(validation, sensors)
+
+
+def compare(data_dir: Path, output_dir: Path) -> pd.DataFrame:
+    target, validation, fit_features, validation_features = model_inputs(data_dir)
     predictions = {
-        name: predict_linear(fit_matrix, fit["rul"], validation_matrix)
+        name: predict_linear(fit_matrix, target, validation_matrix)
         for name, fit_matrix, validation_matrix in zip(
             ["linear_current", "linear_history"], fit_features, validation_features
         )

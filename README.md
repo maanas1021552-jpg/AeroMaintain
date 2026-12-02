@@ -46,9 +46,24 @@ Two ordinary least-squares models use the same engine split. One uses operating 
 
 Current readings give the lowest overall MAE among the models evaluated so far. Adding history improves MAE near failure, where the history model still overestimates remaining life by 4.85 cycles on average. These are validation results. [Model metrics](results/phase2/linear_metrics.csv) · [Predicted versus actual RUL](results/phase2/linear_validation.png)
 
+### Phase 2 · Compare tree models
+
+Random Forest and XGBoost use the same fitting engines, validation engines, and feature sets as the linear models. Each uses one fixed hyperparameter configuration, with seed 42. Errors are in cycles.
+
+| Model | Overall MAE | Overall RMSE | MAE at 0–30 cycles left | Overestimated at 0–30 cycles left |
+| --- | ---: | ---: | ---: | ---: |
+| Random Forest · current | 26.28 | 34.55 | 7.04 | 66.1% |
+| Random Forest · history | 27.71 | 37.35 | **6.78** | **61.5%** |
+| XGBoost · current | 27.16 | 35.25 | 7.12 | 63.9% |
+| XGBoost · history | 29.98 | 40.19 | 7.18 | 67.6% |
+
+Random Forest with current readings nearly matches the best linear model's overall MAE and cuts its near-failure MAE from 11.89 to 7.04 cycles. Adding history to Random Forest gives the lowest near-failure MAE in this comparison, at the cost of higher overall error. Even that model predicts too much remaining life in 61.5% of the near-failure observations. The official test engines and policy holdout were reserved. [Full metrics](results/phase2/tree_metrics.csv) · [Near-failure comparison](results/phase2/tree_near_failure.png)
+
 ## Run locally
 
 Place `train_FD001.txt`, `test_FD001.txt`, and `RUL_FD001.txt` in `data/raw/`. Git ignores these files. The commands below were verified with Python 3.9.
+
+On macOS, install the OpenMP runtime with `brew install libomp` if it is missing. [XGBoost installation guide](https://xgboost.readthedocs.io/en/release_2.1.0/install.html)
 
 ```bash
 python3.9 -m venv .venv
@@ -56,6 +71,7 @@ python3.9 -m venv .venv
 .venv/bin/python -m src.explore_fd001
 .venv/bin/python -m src.benchmark_rul
 .venv/bin/python -m src.model_rul
+.venv/bin/python -m src.compare_tree_models
 ```
 
 The analysis commands accept `--data-dir` and `--output-dir`. Results are saved to `results/phase1/` and `results/phase2/` by default.
@@ -75,6 +91,6 @@ To regenerate the pixel-art flyby, run `.venv/bin/python -m src.animate_aircraft
 | Stage | Status | Deliverable |
 | --- | --- | --- |
 | Data validation and exploration | Complete | Validated trajectories and degradation figures |
-| RUL modeling | In progress | Age-only benchmark and sensor-model comparison |
+| RUL modeling | In progress | Age-only, linear, and tree models compared on a fixed validation split |
 | Failure risk and maintenance policy | Planned | Calibrated risk estimates and policy backtests |
 | Scheduling and dashboard | Planned | Capacity-constrained schedules and an interactive dashboard |
