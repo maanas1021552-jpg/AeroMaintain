@@ -3,11 +3,21 @@
 from math import sin, tau
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 OUTPUT = Path(__file__).resolve().parents[1] / "docs/assets/aircraft-flyby.gif"
 WIDTH, HEIGHT = 320, 112
 FRAME_COUNT = 48
+WORDMARK_FONT = ImageFont.load_default_imagefont()
+
+
+def draw_engine_trail(draw: ImageDraw.ImageDraw, x: int, y: int, frame: int) -> None:
+    """Draw short exhaust puffs that flicker and fade behind the visible nacelle."""
+    for step, color in enumerate(("#ffe0a2", "#f4b29a", "#cf93a0", "#a37b98", "#806784")):
+        drift = (frame + step) % 4
+        px = x - 12 - step * 8 - drift
+        py = y + 10 + step // 2 + (frame + step * 2) % 3
+        draw.rectangle((px, py, px + 4, py + 1 + step // 3), fill=color)
 
 
 def draw_aircraft(draw: ImageDraw.ImageDraw, x: int, y: int) -> None:
@@ -67,7 +77,9 @@ def render() -> None:
         draw_landscape(draw, frame)
         x = 38 + round(244 * frame / (FRAME_COUNT - 1))
         y = 71 - round(24 * frame / (FRAME_COUNT - 1)) + round(2 * sin(tau * frame / 24))
+        draw_engine_trail(draw, x, y, frame)
         draw_aircraft(draw, x, y)
+        draw.text((12, 8), "AeroMaintain", font=WORDMARK_FONT, fill="#ffe0a2")
         frames.append(image.resize((WIDTH * 3, HEIGHT * 3), Image.Resampling.NEAREST))
 
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
