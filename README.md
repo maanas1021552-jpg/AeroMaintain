@@ -1,24 +1,13 @@
-<p align="center">
-  <img src="docs/assets/aeromaintain-banner.png" alt="AeroMaintain. Risk-aware aircraft engine maintenance planning. A chart shows Sensor 11 rising as simulated failure approaches.">
-</p>
+# AeroMaintain
 
-<p align="center">
-  <a href="#results">Results</a> ·
-  <a href="#run-locally">Run locally</a> ·
-  <a href="#presentation-figures">Figures</a> ·
-  <a href="#roadmap">Roadmap</a>
-</p>
+**Risk-aware maintenance planning for simulated turbofan engines**
 
-## The research question
+Can remaining useful life (RUL) estimates help schedule maintenance within fleet capacity and reduce expected costs and unplanned failures? AeroMaintain studies this question using NASA’s FD001 trajectories.
 
-Can estimates of remaining useful life (RUL) help a fleet schedule maintenance within capacity limits and reduce expected costs and unplanned failures? AeroMaintain uses NASA’s FD001 trajectories to study that question.
+[Results](#results) · [Run locally](#run-locally) · [Figures](#presentation-figures) · [Roadmap](#roadmap)
 
-| Training fleet | Median engine life | Age-only validation error |
-| :---: | :---: | :---: |
-| **100 engines** | **199 cycles** | **29.43 cycles MAE** |
+[![Sensor 11’s median rises as simulated failure approaches across 100 training engines.](docs/assets/sensor-11.gif)](results/phase1/sensor_near_failure.png)
 
-> [!NOTE]
-> FD001 is simulated. The current benchmark measures prediction error on held-out engines. Maintenance cost and reliability improvements are future evaluation targets.
 
 ## Results
 
@@ -60,12 +49,9 @@ python3.9 -m venv .venv
 
 Both commands accept `--data-dir` and `--output-dir`. Results are saved to `results/phase1/` and `results/phase2/` by default.
 
-## Presentation figures
+To regenerate the README animation, run `.venv/bin/python -m src.animate_degradation`.
 
-<p align="center">
-  <a href="results/phase1/engine_lifetimes.png"><img src="results/phase1/engine_lifetimes.png" width="42%" alt="Histogram of simulated engine lifetimes"></a>
-  <a href="results/phase1/sensor_near_failure.png"><img src="results/phase1/sensor_near_failure.png" width="42%" alt="Sensor 11 median and interquartile range near simulated failure"></a>
-</p>
+## Presentation figures
 
 | Figure | PNG | Vector PDF |
 | --- | --- | --- |
