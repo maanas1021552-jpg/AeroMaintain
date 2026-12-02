@@ -1,0 +1,5 @@
+model,cohort,engines,rows,mae_cycles,rmse_cycles,mean_error_cycles
+constant_median,all_cycles,20,4217,56.2203,67.0833,-6.3934
+constant_median,rul_0_to_30,20,620,87.0000,87.4586,87.0000
+age_only,all_cycles,20,4217,29.4338,39.0618,-13.4066
+age_only,rul_0_to_30,20,620,21.9790,26.6379,21.0968
