@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-OUTPUT = Path(__file__).resolve().parents[1] / "docs/assets/aeromaintain-flyby.gif"
+OUTPUT = Path(__file__).resolve().parents[1] / "docs/assets/aeromaintain-glass-flyby.gif"
 WIDTH, HEIGHT = 320, 112
 FRAME_COUNT = 48
 WORDMARK_FONT = ImageFont.load_default_imagefont()
