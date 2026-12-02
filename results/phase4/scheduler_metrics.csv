@@ -1,0 +1,10 @@
+policy,engines,unplanned_failures,mean_unused_cycles,mean_cost,bays,duration,risk_threshold
+first_come,20,7,10.05,53025.00,1,10,0.50
+highest_risk,20,7,9.25,52625.00,1,10,0.50
+lookahead,20,7,8.45,52225.00,1,10,0.50
+first_come,20,1,19.60,33800.00,2,10,0.50
+highest_risk,20,0,17.60,28800.00,2,10,0.50
+lookahead,20,1,15.10,31550.00,2,10,0.50
+first_come,20,0,24.00,32000.00,4,10,0.50
+highest_risk,20,0,24.00,32000.00,4,10,0.50
+lookahead,20,0,15.50,27750.00,4,10,0.50

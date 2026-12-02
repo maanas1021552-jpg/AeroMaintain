@@ -103,6 +103,20 @@ First-come-first-served uses request time. Highest-risk-first uses the latest ou
 
 At two bays, highest-risk-first avoided one failure while increasing mean wait from 4.75 to 6.75 cycles. Its lower simulated cost than immediate service comes from using more remaining life before removing engines. These results describe a synchronized development-fleet scenario with hypothetical service times and costs. [Comparison plot](results/phase4/capacity_comparison.png) · [Summary metrics](results/phase4/capacity_metrics.csv) · [Engine event log](results/phase4/capacity_events.csv)
 
+### Phase 4 · Reserve bays in advance
+
+Every five cycles, a rolling scheduler estimates the cost of starting each operating engine's service at every delay from 0 to 20 cycles. It averages outcomes from the 150 most similar Random Forest RUL predictions on other development engines, excluding the candidate engine's entire calibration fold. An outcome incurs unplanned repair and disruption if failure occurs by the service date. Otherwise it incurs planned service and the cost of unused life.
+
+For each prospective start at delay $d < 20$, the estimated savings are $C_i(20) - C_i(d)$, where $C_i(d)$ is the expected cost for engine $i$. Binary start decisions maximize total savings subject to at most one job per engine and enough available bays in every occupied cycle. Delay 20 is a proxy for deferral beyond the current plan. Starts in the next five cycles are executed if the engine survives. The next planning run refreshes later reservations. [SciPy MILP](https://docs.scipy.org/doc/scipy-1.13.1/reference/generated/scipy.optimize.milp.html)
+
+| Bays | First come · failures / mean cost | Highest risk · failures / mean cost | Lookahead · failures / mean cost |
+| ---: | ---: | ---: | ---: |
+| 1 | 7 / $53,025 | 7 / $52,625 | 7 / $52,225 |
+| 2 | 1 / $33,800 | 0 / $28,800 | 1 / $31,550 |
+| 4 | 0 / $32,000 | 0 / $32,000 | 0 / $27,750 |
+
+With four bays, the scheduler lowered the mean cost by $4,250 versus either queue while maintaining zero failures. With two bays, highest-risk-first performed better. Two lookahead jobs in that scenario were planned before their engines first crossed the queue threshold. The comparison varies both the planning rule and the forecast information it consumes. The empirical cost forecasts and policy outcomes are development results. [Comparison plot](results/phase4/scheduler_comparison.png) · [Metrics](results/phase4/scheduler_metrics.csv) · [Reservation events](results/phase4/scheduler_events.csv)
+
 ## Run locally
 
 Place `train_FD001.txt`, `test_FD001.txt`, and `RUL_FD001.txt` in `data/raw/`. Git ignores these files. The commands below were verified with Python 3.9.
@@ -120,6 +134,7 @@ python3.9 -m venv .venv
 .venv/bin/python -m src.failure_risk
 .venv/bin/python -m src.simulation
 .venv/bin/python -m src.capacity_replay
+.venv/bin/python -m src.scheduler
 ```
 
 Analysis results are saved under `results/`. Run each command with `--help` to see its data and output options. For example, use `--bays 1 2 4 --duration 10` to customize the capacity replay.
@@ -165,4 +180,4 @@ probability = predict_failure_risk(calibrator, predicted_cycles)
 | Data validation and exploration | Complete | Validated trajectories and degradation figures |
 | RUL modeling | In progress | Age-only, linear, and tree models compared on a fixed validation split |
 | Failure risk and maintenance policy | Development complete | 20-cycle risk estimate, cost model, and three policy baselines |
-| Scheduling and dashboard | In progress | Capacity stress test, followed by schedule optimization and a dashboard |
+| Scheduling and dashboard | In progress | Capacity stress test and rolling reservations compared with queue rules |

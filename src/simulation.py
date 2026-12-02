@@ -48,13 +48,20 @@ def summarize(events: pd.DataFrame, costs: MaintenanceCosts) -> pd.DataFrame:
     ).reset_index()
 
 
-def development_risk(data_dir: Path, model_path: Path) -> tuple[pd.DataFrame, pd.Series]:
-    """Return complete development trajectories and out-of-fold pre-failure risk."""
+def development_predictions(data_dir: Path, model_path: Path) -> tuple[pd.DataFrame, pd.Series]:
+    """Return development trajectories and point predictions for operating engines."""
     train, _, _ = load_fd001(data_dir)
     split = train["engine_id"].map(split_engines(pd.Index(train["engine_id"])))
     development = train.loc[split.eq("validation")]
     operating = development.loc[development["rul"].gt(0)]
     point_rul = predict_rul(joblib.load(model_path), operating)
+    return development, point_rul
+
+
+def development_risk(data_dir: Path, model_path: Path) -> tuple[pd.DataFrame, pd.Series]:
+    """Return complete development trajectories and out-of-fold pre-failure risk."""
+    development, point_rul = development_predictions(data_dir, model_path)
+    operating = development.loc[point_rul.index]
     risk = cross_fit(point_rul, operating["rul"].le(HORIZON), operating["engine_id"])["sigmoid"]
     return development, risk
 
