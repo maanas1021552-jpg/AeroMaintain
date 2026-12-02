@@ -1,13 +1,13 @@
 """Draw an original pixel-art flyby for the README with Pillow."""
 
-from math import sin, tau
+from math import cos, sin, tau
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-OUTPUT = Path(__file__).resolve().parents[1] / "docs/assets/aeromaintain-glass-flyby.gif"
+OUTPUT = Path(__file__).resolve().parents[1] / "docs/assets/aeromaintain-turbofan-loop.gif"
 WIDTH, HEIGHT = 320, 112
-FRAME_COUNT = 48
+FRAME_COUNT = 120
 WORDMARK_FONT = ImageFont.load_default_imagefont()
 
 
@@ -20,7 +20,7 @@ def make_wordmark() -> Image.Image:
 
 
 def draw_wordmark(image: Image.Image, mask: Image.Image, frame: int) -> None:
-    x, y = 12, 8
+    x, y = 1, 1
     outline = Image.new("L", (mask.width + 2, mask.height + 2))
     outline.paste(mask, (1, 1))
     image.paste("#1e2545", (x - 1, y, x + mask.width + 1, y + mask.height + 2),
@@ -37,13 +37,57 @@ def draw_wordmark(image: Image.Image, mask: Image.Image, frame: int) -> None:
         draw.rectangle((0, top, mask.width - 1, bottom - 1), fill=color)
         top = bottom
 
-    sweep = -22 + round((mask.width + 44) * frame / (FRAME_COUNT - 1))
+    sweep = -22 + round((mask.width + 44) * (frame % 40) / 39)
     for offset, width, color in [(-6, 13, "#a9c9e8"), (-2, 6, "#e0f4ff"),
                                  (0, 2, "#ffffff")]:
         left = sweep + offset
         draw.polygon([(left + 9, 0), (left + 9 + width, 0),
                       (left + width, mask.height), (left, mask.height)], fill=color)
     image.paste(glass, (x, y), mask)
+
+
+def draw_turbofan(frame: int) -> Image.Image:
+    """Draw a cutaway-style nacelle with an animated front fan."""
+    sprite = Image.new("RGBA", (62, 34))
+    draw = ImageDraw.Draw(sprite)
+    draw.polygon([(15, 2), (39, 2), (58, 10), (61, 14), (61, 21),
+                  (55, 26), (38, 31), (15, 31)], fill="#283858")
+    draw.polygon([(17, 4), (38, 4), (55, 11), (59, 15), (59, 20),
+                  (53, 24), (37, 28), (15, 28)], fill="#879bc4")
+    draw.polygon([(20, 5), (38, 5), (54, 12), (24, 12)], fill="#d5ecf9")
+    draw.polygon([(24, 21), (57, 18), (53, 24), (37, 28), (21, 28)], fill="#4d648e")
+    draw.line((31, 15, 55, 15), fill="#f5cb91", width=2)
+    for x in (35, 40, 45):
+        draw.line((x, 13, x, 19), fill="#5f769b")
+    draw.ellipse((1, 1, 31, 32), fill="#202846")
+    draw.ellipse((2, 2, 29, 30), fill="#d7edfb")
+    draw.ellipse((4, 4, 27, 28), fill="#617da9")
+    draw.ellipse((6, 6, 25, 26), fill="#233757")
+    for blade in range(7):
+        angle = (blade / 7 + (frame % 12) / 84) * tau
+        tip = (16 + round(9 * cos(angle)), 16 + round(9 * sin(angle)))
+        root = (16 + round(3 * cos(angle - 0.7)), 16 + round(3 * sin(angle - 0.7)))
+        draw.line([root, tip], fill="#a8d7ee", width=2)
+    draw.ellipse((13, 13, 19, 19), fill="#becee6")
+    draw.point((15, 14), fill="#ffffff")
+    return sprite
+
+
+def draw_logo(image: Image.Image, wordmark: Image.Image, frame: int) -> None:
+    # Collapse the wordmark into the nacelle, then expand it back out.
+    transition = min(1, max(0, (frame - 48) / 14), max(0, (106 - frame) / 14))
+    transition = transition * transition * (3 - 2 * transition)
+    glass = Image.new("RGBA", (wordmark.width + 2, wordmark.height + 2))
+    draw_wordmark(glass, wordmark, frame)
+    fan = draw_turbofan(frame)
+    for sprite, opacity, scale in ((glass, 1 - transition, 1 - 0.58 * transition),
+                                   (fan, transition, 0.52 + 0.48 * transition)):
+        if opacity == 0:
+            continue
+        size = (round(sprite.width * scale), round(sprite.height * scale))
+        sprite = sprite.resize(size, Image.Resampling.NEAREST)
+        mask = sprite.getchannel("A").point(lambda alpha: round(alpha * opacity))
+        image.paste(sprite, (84 - sprite.width // 2, 21 - sprite.height // 2), mask)
 
 
 def draw_engine_trail(draw: ImageDraw.ImageDraw, x: int, y: int, frame: int) -> None:
@@ -85,19 +129,20 @@ def draw_landscape(draw: ImageDraw.ImageDraw, frame: int) -> None:
     draw.ellipse((234, 21, 280, 67), fill="#ffcd91")
     for y in (49, 55, 61):
         draw.line((232, y, 282, y), fill="#9c7188")
-    for speed, base, color, peaks in [
+    for wraps, base, color, peaks in [
         (1, 98, "#746584", [(0, 0), (24, -13), (31, -13), (53, -27), (67, -26),
                             (91, -8), (115, -16), (137, 0)]),
         (2, 106, "#514e72", [(0, 0), (22, -7), (44, -22), (53, -19),
                             (71, -9), (91, -13), (113, 0)]),
     ]:
         period = peaks[-1][0]
-        offset = (frame * speed) % period
+        offset = (frame * period * wraps // FRAME_COUNT) % period
         for start in range(-offset, WIDTH, period):
             outline = [(start + x, base + y) for x, y in peaks]
             draw.polygon([*outline, (start + period, HEIGHT), (start, HEIGHT)], fill=color)
     for start, y in [(18, 28), (128, 43), (184, 22), (307, 71)]:
-        x = (start - frame * 2 + 38) % (WIDTH + 76) - 38
+        period = WIDTH + 76
+        x = (start - frame * period // FRAME_COUNT + 38) % period - 38
         draw.rectangle((x, y, x + 34, y + 2), fill="#dcb0a7")
         draw.rectangle((x + 8, y - 3, x + 25, y - 1), fill="#e9c6b5")
         draw.rectangle((x + 3, y + 3, x + 28, y + 4), fill="#bb8b9d")
@@ -111,16 +156,19 @@ def render() -> None:
         image = Image.new("RGB", (WIDTH, HEIGHT))
         draw = ImageDraw.Draw(image)
         draw_landscape(draw, frame)
-        x = 38 + round(244 * frame / (FRAME_COUNT - 1))
-        y = 71 - round(24 * frame / (FRAME_COUNT - 1)) + round(2 * sin(tau * frame / 24))
-        draw_engine_trail(draw, x, y, frame)
-        draw_aircraft(draw, x, y)
-        draw_wordmark(image, wordmark, frame)
+        # Each aircraft wraps while fully offscreen. Staggered lanes keep traffic moving.
+        span = WIDTH + 128
+        for offset, height in [(80, 67), (230, 89), (380, 76)]:
+            x = (offset + frame * span // FRAME_COUNT) % span - 64
+            y = height + round(2 * sin(tau * (frame + offset) / 30))
+            draw_engine_trail(draw, x, y, frame)
+            draw_aircraft(draw, x, y)
+        draw_logo(image, wordmark, frame)
         frames.append(image.resize((WIDTH * 3, HEIGHT * 3), Image.Resampling.NEAREST))
 
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     frames[0].save(OUTPUT, save_all=True, append_images=frames[1:],
-                   duration=[70] * (FRAME_COUNT - 1) + [1000])
+                   duration=70, loop=0)
 
 
 if __name__ == "__main__":

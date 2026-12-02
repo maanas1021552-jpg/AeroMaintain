@@ -2,7 +2,7 @@
 
 **Risk-aware maintenance planning for simulated turbofan engines**
 
-![A reflective AeroMaintain wordmark above a pixel-art jet flying at sunset.](docs/assets/aeromaintain-glass-flyby.gif)
+![A glass AeroMaintain wordmark transforms into a spinning turbofan as pixel-art jets fly past at sunset.](docs/assets/aeromaintain-turbofan-loop.gif)
 
 Can remaining useful life (RUL) estimates help schedule maintenance within fleet capacity and reduce expected costs and unplanned failures? AeroMaintain studies this question using NASA’s FD001 trajectories.
 
