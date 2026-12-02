@@ -6,12 +6,12 @@ from pathlib import Path
 import pandas as pd
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
-from sklearn.ensemble import RandomForestRegressor
 from xgboost import XGBRegressor
 
 from .benchmark_rul import NEAR_FAILURE_CYCLES, RESULTS_DIR, SEED, score_predictions
 from .data_loader import RAW_DIR
 from .model_rul import model_inputs
+from .predict_rul import make_random_forest
 
 
 def plot_near_failure(metrics: pd.DataFrame, output: Path) -> None:
@@ -41,9 +41,7 @@ def compare(data_dir: Path, output_dir: Path) -> pd.DataFrame:
     target, validation, fit_features, validation_features = model_inputs(data_dir)
 
     models = {
-        "random_forest": RandomForestRegressor(
-            n_estimators=160, min_samples_leaf=5, max_features=0.7, random_state=SEED, n_jobs=2
-        ),
+        "random_forest": make_random_forest(),
         "xgboost": XGBRegressor(
             n_estimators=250, max_depth=4, learning_rate=0.05,
             objective="reg:squarederror", tree_method="hist", random_state=SEED, n_jobs=2

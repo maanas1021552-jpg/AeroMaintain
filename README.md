@@ -72,11 +72,29 @@ python3.9 -m venv .venv
 .venv/bin/python -m src.benchmark_rul
 .venv/bin/python -m src.model_rul
 .venv/bin/python -m src.compare_tree_models
+.venv/bin/python -m src.predict_rul
 ```
 
 The analysis commands accept `--data-dir` and `--output-dir`. Results are saved to `results/phase1/` and `results/phase2/` by default.
 
 To regenerate the pixel-art flyby, run `.venv/bin/python -m src.animate_aircraft`.
+
+## Run RUL inference
+
+The training command saves the provisional current-readings Random Forest to `models/fd001_random_forest.joblib`. It trains on the original 60 fitting engines, then reloads the artifact and scores it on the 20 validation engines. Git ignores the model directory.
+
+Pass a pandas DataFrame containing the saved model's required columns to `predict_rul`. The artifact records the feature names and order. Use joblib only with artifacts you generated or trust.
+
+```python
+import joblib
+from src.predict_rul import MODEL_PATH, predict_rul
+
+model = joblib.load(MODEL_PATH)
+required_columns = list(model.feature_names_in_)
+predicted_cycles = predict_rul(model, readings)
+```
+
+Each row of `readings` represents one operating cycle and its sensor measurements. Predictions are point estimates in cycles. Failure probability calibration is the next milestone.
 
 ## Presentation figures
 
