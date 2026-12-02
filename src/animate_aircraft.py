@@ -3,12 +3,47 @@
 from math import sin, tau
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 OUTPUT = Path(__file__).resolve().parents[1] / "docs/assets/aeromaintain-flyby.gif"
 WIDTH, HEIGHT = 320, 112
 FRAME_COUNT = 48
 WORDMARK_FONT = ImageFont.load_default_imagefont()
+
+
+def make_wordmark() -> Image.Image:
+    text = "AeroMaintain"
+    left, top, right, bottom = WORDMARK_FONT.getbbox(text)
+    mask = Image.new("L", (right - left, bottom - top))
+    ImageDraw.Draw(mask).text((-left, -top), text, font=WORDMARK_FONT, fill=255)
+    return mask.resize((mask.width * 2, mask.height * 2), Image.Resampling.NEAREST)
+
+
+def draw_wordmark(image: Image.Image, mask: Image.Image, frame: int) -> None:
+    x, y = 12, 8
+    outline = Image.new("L", (mask.width + 2, mask.height + 2))
+    outline.paste(mask, (1, 1))
+    image.paste("#1e2545", (x - 1, y, x + mask.width + 1, y + mask.height + 2),
+                outline.filter(ImageFilter.MaxFilter(3)))
+
+    glass = Image.new("RGB", mask.size)
+    # The abrupt change at mid-height reads as a reflected horizon.
+    bands = [(0.16, "#f4fbff"), (0.43, "#c1d9f0"), (0.52, "#93add1"),
+             (0.76, "#627da7"), (0.94, "#a6c5e4"), (1, "#d9eefe")]
+    draw = ImageDraw.Draw(glass)
+    top = 0
+    for fraction, color in bands:
+        bottom = round(fraction * mask.height)
+        draw.rectangle((0, top, mask.width - 1, bottom - 1), fill=color)
+        top = bottom
+
+    sweep = -22 + round((mask.width + 44) * frame / (FRAME_COUNT - 1))
+    for offset, width, color in [(-6, 13, "#a9c9e8"), (-2, 6, "#e0f4ff"),
+                                 (0, 2, "#ffffff")]:
+        left = sweep + offset
+        draw.polygon([(left + 9, 0), (left + 9 + width, 0),
+                      (left + width, mask.height), (left, mask.height)], fill=color)
+    image.paste(glass, (x, y), mask)
 
 
 def draw_engine_trail(draw: ImageDraw.ImageDraw, x: int, y: int, frame: int) -> None:
@@ -70,6 +105,7 @@ def draw_landscape(draw: ImageDraw.ImageDraw, frame: int) -> None:
 
 
 def render() -> None:
+    wordmark = make_wordmark()
     frames = []
     for frame in range(FRAME_COUNT):
         image = Image.new("RGB", (WIDTH, HEIGHT))
@@ -79,7 +115,7 @@ def render() -> None:
         y = 71 - round(24 * frame / (FRAME_COUNT - 1)) + round(2 * sin(tau * frame / 24))
         draw_engine_trail(draw, x, y, frame)
         draw_aircraft(draw, x, y)
-        draw.text((12, 8), "AeroMaintain", font=WORDMARK_FONT, fill="#ffe0a2")
+        draw_wordmark(image, wordmark, frame)
         frames.append(image.resize((WIDTH * 3, HEIGHT * 3), Image.Resampling.NEAREST))
 
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
