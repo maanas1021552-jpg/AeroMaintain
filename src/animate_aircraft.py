@@ -5,17 +5,17 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-OUTPUT = Path(__file__).resolve().parents[1] / "docs/assets/aeromaintain-turbofan-loop.gif"
+OUTPUT = Path(__file__).resolve().parents[1] / "docs/assets/aeromaintain-sprite-fleet.gif"
 WIDTH, HEIGHT = 320, 112
 FRAME_COUNT = 120
+WORDMARK = "AeroMaintain"
 WORDMARK_FONT = ImageFont.load_default_imagefont()
 
 
 def make_wordmark() -> Image.Image:
-    text = "AeroMaintain"
-    left, top, right, bottom = WORDMARK_FONT.getbbox(text)
+    left, top, right, bottom = WORDMARK_FONT.getbbox(WORDMARK)
     mask = Image.new("L", (right - left, bottom - top))
-    ImageDraw.Draw(mask).text((-left, -top), text, font=WORDMARK_FONT, fill=255)
+    ImageDraw.Draw(mask).text((-left, -top), WORDMARK, font=WORDMARK_FONT, fill=255)
     return mask.resize((mask.width * 2, mask.height * 2), Image.Resampling.NEAREST)
 
 
@@ -74,20 +74,35 @@ def draw_turbofan(frame: int) -> Image.Image:
 
 
 def draw_logo(image: Image.Image, wordmark: Image.Image, frame: int) -> None:
-    # Collapse the wordmark into the nacelle, then expand it back out.
-    transition = min(1, max(0, (frame - 48) / 14), max(0, (106 - frame) / 14))
-    transition = transition * transition * (3 - 2 * transition)
     glass = Image.new("RGBA", (wordmark.width + 2, wordmark.height + 2))
     draw_wordmark(glass, wordmark, frame)
     fan = draw_turbofan(frame)
-    for sprite, opacity, scale in ((glass, 1 - transition, 1 - 0.58 * transition),
-                                   (fan, transition, 0.52 + 0.48 * transition)):
-        if opacity == 0:
-            continue
-        size = (round(sprite.width * scale), round(sprite.height * scale))
-        sprite = sprite.resize(size, Image.Resampling.NEAREST)
-        mask = sprite.getchannel("A").point(lambda alpha: round(alpha * opacity))
-        image.paste(sprite, (84 - sprite.width // 2, 21 - sprite.height // 2), mask)
+    letter_count = len(WORDMARK)
+    glass_edges = [0, *[1 + round(WORDMARK_FONT.getlength(WORDMARK[:index]) * 2)
+                        for index in range(1, letter_count)], glass.width]
+    fan_edges = [round(fan.width * index / letter_count) for index in range(letter_count + 1)]
+    glass_left = 84 - glass.width // 2
+    fan_left = 84 - fan.width // 2
+    elapsed = min(frame - 40, 116 - frame)
+
+    for index in range(letter_count):
+        # Stagger left to right. Each glyph travels to a separate section of the engine.
+        progress = max(0, min(1, (elapsed - index) / 15))
+        progress = progress * progress * (3 - 2 * progress)
+        start, end = glass_edges[index:index + 2]
+        target, target_end = fan_edges[index:index + 2]
+        glyph = glass.crop((start, 0, end, glass.height))
+        component = fan.crop((target, 0, target_end, fan.height))
+        left = round((glass_left + start) * (1 - progress) + (fan_left + target) * progress)
+        width = round(glyph.width * (1 - progress) + component.width * progress)
+        height = round(glass.height * (1 - progress) + fan.height * progress)
+        lift = round(6 * sin(progress * tau / 2)) * (1 if index % 2 else -1)
+        position = (left, 21 - height // 2 + lift)
+        for tile, opacity in ((glyph, 1 - progress), (component, progress)):
+            if opacity:
+                tile = tile.resize((width, height), Image.Resampling.NEAREST)
+                alpha = tile.getchannel("A").point(lambda value: round(value * opacity))
+                image.paste(tile, position, alpha)
 
 
 def draw_engine_trail(draw: ImageDraw.ImageDraw, x: int, y: int, frame: int) -> None:
@@ -99,10 +114,38 @@ def draw_engine_trail(draw: ImageDraw.ImageDraw, x: int, y: int, frame: int) -> 
         draw.rectangle((px, py, px + 4, py + 1 + step // 3), fill=color)
 
 
-def draw_aircraft(draw: ImageDraw.ImageDraw, x: int, y: int) -> None:
-    """Draw a swept-wing passenger jet in side profile."""
+def draw_aircraft(draw: ImageDraw.ImageDraw, x: int, y: int, style: str) -> None:
+    """Draw an airliner, a racing jet, or an original space courier."""
     def polygon(points: list[tuple[int, int]], color: str) -> None:
         draw.polygon([(x + dx, y + dy) for dx, dy in points], fill=color)
+
+    if style == "racer":
+        polygon([(-33, 4), (-29, -10), (-23, -11), (-17, -4), (-8, -5),
+                 (0, -13), (12, -10), (20, -3), (37, 2), (36, 5), (4, 8),
+                 (-13, 13), (-25, 13), (-20, 7)], "#203454")
+        polygon([(-31, 3), (-27, -8), (-24, -8), (-18, -2), (0, -4),
+                 (17, -1), (34, 2), (32, 4), (-4, 5), (-14, 10),
+                 (-22, 10), (-18, 5)], "#58d4c1")
+        polygon([(-22, 3), (27, 2), (33, 3), (25, 5), (-22, 5)], "#ffe194")
+        polygon([(-7, -4), (0, -11), (9, -9), (16, -4)], "#b7f3ed")
+        polygon([(-25, -7), (-21, -5), (-23, 0), (-27, 0)], "#ffe194")
+        polygon([(-30, 5), (-19, 5), (-20, 8), (-32, 8)], "#536688")
+        return
+
+    if style == "courier":
+        polygon([(-35, -8), (-25, -10), (-15, -6), (1, -8), (16, -6),
+                 (36, 0), (36, 4), (17, 9), (-5, 9), (-27, 15),
+                 (-34, 11), (-25, 5), (-34, 0)], "#282444")
+        polygon([(-33, -7), (-24, -8), (-14, -4), (2, -6), (16, -4),
+                 (33, 1), (34, 3), (17, 6), (-8, 6), (-28, 12),
+                 (-30, 10), (-20, 4), (-32, -1)], "#b598ed")
+        polygon([(-15, -3), (3, -4), (17, -2), (31, 1),
+                 (14, 2), (-5, 1)], "#e9d6fd")
+        polygon([(-8, 4), (20, 3), (30, 4), (12, 6), (-9, 7)], "#694aaa")
+        polygon([(3, -4), (10, -4), (16, -1), (5, -1)], "#334672")
+        polygon([(-33, -6), (-25, -6), (-25, -3), (-33, -3)], "#71ebf6")
+        polygon([(-30, 9), (-25, 9), (-27, 12), (-32, 12)], "#71ebf6")
+        return
 
     polygon([(-24, -2), (-31, -17), (-24, -17), (-14, -4), (17, -4),
              (27, -1), (32, 3), (31, 5), (22, 8), (-16, 8), (-27, 5),
@@ -158,11 +201,12 @@ def render() -> None:
         draw_landscape(draw, frame)
         # Each aircraft wraps while fully offscreen. Staggered lanes keep traffic moving.
         span = WIDTH + 128
-        for offset, height in [(80, 67), (230, 89), (380, 76)]:
+        for offset, height, style in [(80, 67, "airliner"), (230, 89, "racer"),
+                                      (380, 76, "courier")]:
             x = (offset + frame * span // FRAME_COUNT) % span - 64
             y = height + round(2 * sin(tau * (frame + offset) / 30))
             draw_engine_trail(draw, x, y, frame)
-            draw_aircraft(draw, x, y)
+            draw_aircraft(draw, x, y, style)
         draw_logo(image, wordmark, frame)
         frames.append(image.resize((WIDTH * 3, HEIGHT * 3), Image.Resampling.NEAREST))
 
