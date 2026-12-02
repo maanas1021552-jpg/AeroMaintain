@@ -47,19 +47,31 @@ def explore(data_dir: Path, output_dir: Path) -> None:
     ordered_engines = lifetimes.sort_values(kind="stable")
     engine_ids = ordered_engines.iloc[[0, 24, 49, 74, 99]].index
     trajectories = [train.loc[train["engine_id"].eq(engine_id)] for engine_id in engine_ids]
-    fig, axes = plt.subplots(3, 2, figsize=(11, 8), sharex=True, layout="constrained")
-    fig.suptitle("FD001 sensor trajectories across training engine lifetimes")
-    for ax, sensor in zip(axes.flat, ranked.index[:6]):
-        for engine_id, trajectory in zip(engine_ids, trajectories):
-            ax.plot(trajectory["cycle"], trajectory[sensor], lw=0.9, alpha=0.8,
+    fig = plt.figure(figsize=(12.8, 7.2), layout="constrained")
+    grid = fig.add_gridspec(3, 3, height_ratios=[0.22, 1, 1])
+    legend_ax = fig.add_subplot(grid[0, :])
+    legend_ax.set_axis_off()
+    fig.suptitle("FD001 sensor degradation across five training engines",
+                 fontsize=19, fontweight="bold")
+    axes = []
+    colors = ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#514675"]
+    for panel, sensor in enumerate(ranked.index[:6]):
+        row, column = divmod(panel, 3)
+        ax = fig.add_subplot(grid[row + 1, column], sharex=axes[0] if axes else None)
+        axes.append(ax)
+        for engine_id, trajectory, color in zip(engine_ids, trajectories, colors):
+            ax.plot(trajectory["cycle"], trajectory[sensor], color=color, lw=0.85, alpha=0.85,
                     label=f"Engine {engine_id}")
         correlation = sensor_summary.loc[sensor, "pearson_rul"]
-        ax.set_title(f"{sensor.replace('_', ' ').title()}  |  r = {correlation:+.2f}")
-        ax.grid(alpha=0.2)
+        ax.set_title(f"{sensor.replace('_', ' ').title()}  ·  r = {correlation:+.2f}",
+                     loc="left", fontweight="bold")
+        ax.tick_params(labelbottom=row == 1)
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.grid(axis="y", alpha=0.22)
     fig.supxlabel("Operating cycle")
     fig.supylabel("Sensor reading (original scale)")
-    fig.legend(*axes.flat[0].get_legend_handles_labels(), loc="outside upper center",
-               ncols=len(engine_ids), frameon=False)
+    legend_ax.legend(*axes[0].get_legend_handles_labels(), loc="center",
+                     ncols=len(engine_ids), frameon=False)
     _save_figure(fig, output_dir, "sensor_degradation")
 
     # Each training engine contributes exactly one reading per RUL in this window.
