@@ -1,42 +1,54 @@
 # AeroMaintain
 
-AeroMaintain is an industrial engineering research prototype for risk-aware aircraft engine maintenance. Phase 1 validates NASA’s simulated FD001 turbofan trajectories and explores how sensor readings change as engines approach simulated failure. [NASA C-MAPSS dataset](https://data.nasa.gov/dataset/cmapss-jet-engine-simulated-data)
+**Risk-aware maintenance planning for simulated turbofan engines**
 
-**Research question.** Can probabilistic remaining-useful-life (RUL) estimates and capacity-constrained maintenance scheduling reduce expected costs and unplanned failures compared with fixed-interval maintenance?
+Can estimates of remaining useful life (RUL) help a fleet schedule maintenance within capacity limits and reduce expected costs and unplanned failures? AeroMaintain uses NASA’s FD001 trajectories to study that question, starting with a benchmark that predicts RUL from operating age alone.
+
+[Results](#results) · [Run locally](#run-locally) · [Presentation figures](#presentation-figures) · [Roadmap](#roadmap)
 
 ![Sensor 11 fleet median and interquartile range during the last 75 cycles before simulated failure](results/phase1/sensor_near_failure.png)
 
-## Reproduce the FD001 analysis
+*Sensor 11 rises as simulated failure approaches. The line shows the fleet median and the band shows the middle 50% of readings across 100 training engines.*
 
-Place `train_FD001.txt`, `test_FD001.txt`, and `RUL_FD001.txt` in `data/raw/`. The raw files are ignored by Git. The following commands were verified with Python 3.9 and the pinned analysis dependencies.
+## Results
+
+### Phase 1 · Understand degradation
+
+The loader validates column counts, numeric values, engine IDs, and contiguous cycles before calculating RUL as the final training cycle minus the current cycle. It keeps NASA’s official test labels indexed by engine ID for evaluation at the last observation per engine. [NASA C-MAPSS dataset](https://data.nasa.gov/dataset/cmapss-jet-engine-simulated-data)
+
+| Check | Result |
+| --- | --- |
+| Training data | 20,631 observations from 100 run-to-failure engines |
+| Official test data | 13,096 observations from 100 truncated trajectories |
+| Training engine lifetime | Median 199 cycles, range 128–362 |
+| Constant sensors | 1, 5, 10, 16, 18, and 19 |
+| Strongest pooled association with RUL | Sensor 11, Pearson r = −0.696 |
+
+The failure-aligned chart uses known outcomes for retrospective analysis. Pooled correlations weight longer trajectories more heavily and describe one simulated operating condition and failure mode. [Sensor summary](results/phase1/sensor_summary.csv)
+
+### Phase 2 · Establish a benchmark
+
+A seeded engine-level split assigns 60 complete trajectories to model fitting, 20 to validation, and 20 to future policy backtesting. The official test set is reserved for final evaluation. The constant baseline uses the median RUL across fitting rows. The age-only baseline uses the median future life of fitting engines that reached the current operating cycle. [Engine splits](results/phase2/engine_splits.csv)
+
+| Baseline | Validation MAE | Validation RMSE | MAE at 0–30 cycles left |
+| --- | ---: | ---: | ---: |
+| Constant median | 56.22 | 67.08 | 87.00 |
+| Operating age only | 29.43 | 39.06 | 21.98 |
+
+Errors are in cycles and pooled across validation observations. Neither baseline uses sensor measurements. The age-only baseline overestimated RUL by **21.10 cycles on average** in the final 30 cycles, giving the next model a specific failure pattern to address. [Full metrics](results/phase2/baseline_metrics.csv)
+
+## Run locally
+
+Place `train_FD001.txt`, `test_FD001.txt`, and `RUL_FD001.txt` in `data/raw/`. Git ignores these files. The commands below were verified with Python 3.9.
 
 ```bash
 python3.9 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -m src.explore_fd001
+.venv/bin/python -m src.benchmark_rul
 ```
 
-Use `--data-dir` or `--output-dir` to override the default paths.
-
-## Phase 1 workflow
-
-| Step | Method | Why it matters |
-| --- | --- | --- |
-| Validate | Check file dimensions, numeric values, engine IDs, and contiguous cycles before computing labels. | Missing or duplicated cycles would distort the time to failure. |
-| Label | Subtract each observed cycle from its engine’s last training cycle. Keep the official test endpoint labels indexed by engine ID. | Each training target measures cycles left, and each official test target applies to the last observed test row. |
-| Explore | Summarize lifetimes, sensor distributions, and pooled correlations in the training fleet. | This identifies variation worth testing and reveals constant channels. |
-| Visualize | Compare trajectories by operating age, then align Sensor 11 by cycles remaining. | Failure alignment lets every engine contribute equally at each point in the last 75 cycles. |
-
-## Phase 1 results
-
-The loader validated 20,631 training observations and 13,096 test observations, each with 26 input columns and 100 engine IDs per split. Every trajectory starts at cycle 1 and advances by one cycle per row for its engine. Training RUL equals the final observed cycle minus the current cycle, so each engine reaches RUL zero at its last row. The 100 official test labels give the remaining cycles after each engine's final recorded test observation and are returned separately, indexed by engine ID.
-
-- [Engine lifetimes](results/phase1/engine_lifetimes.png) span 128–362 cycles across the 100 training engines. The median is 199 and the mean is 206.31 cycles.
-- [Sensor summary](results/phase1/sensor_summary.csv) reports ranges, quartiles, unique counts, and pooled Pearson correlations with RUL. Sensors 1, 5, 10, 16, 18, and 19 are constant. Sensor 6 has just two distinct readings, 21.60 and 21.61. Its usefulness still needs to be evaluated on held-out engines.
-- [Sensor degradation](results/phase1/sensor_degradation.png) shows the six strongest pooled linear associations with RUL across five engines selected to span the observed lifetime range. Sensor 11 has the strongest absolute Pearson correlation (−0.696), followed by sensor 4 (−0.679) and sensor 12 (+0.672).
-- The fleet median for Sensor 11 increases from 47.525 at 75 cycles remaining to 48.175 at simulated failure. The shaded band spans the 25th to 75th percentiles across engines at each cycle.
-
-The correlations pool repeated observations, so longer trajectories contribute more rows. Failure alignment uses the known training outcome and is suitable for retrospective analysis only. These figures describe one simulated operating condition and fault mode.
+Both commands accept `--data-dir` and `--output-dir`. Results are saved to `results/phase1/` and `results/phase2/` by default.
 
 ## Presentation figures
 
@@ -46,6 +58,8 @@ The correlations pool repeated observations, so longer trajectories contribute m
 | Sensor histories by operating age | [PNG](results/phase1/sensor_degradation.png) | [PDF](results/phase1/sensor_degradation.pdf) |
 | Sensor 11 aligned to simulated failure | [PNG](results/phase1/sensor_near_failure.png) | [PDF](results/phase1/sensor_near_failure.pdf) |
 
-## Next milestone
+## Roadmap
 
-Create reproducible engine-level development and validation splits and measure an age-only baseline before testing sensor features. Record the split, benchmark, and limitations alongside the results for that milestone.
+- **Complete** · Validate FD001 and characterize degradation.
+- **In progress** · Compare sensor-based RUL models against the age-only benchmark using the same engine split and features available at prediction time.
+- **Planned** · Estimate failure probabilities, compare maintenance policies under explicit cost and capacity assumptions, and present the results in an interactive dashboard.
