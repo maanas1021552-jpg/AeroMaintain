@@ -59,6 +59,21 @@ Random Forest and XGBoost use the same fitting engines, validation engines, and 
 
 Random Forest with current readings nearly matches the best linear model's overall MAE and cuts its near-failure MAE from 11.89 to 7.04 cycles. Adding history to Random Forest gives the lowest near-failure MAE in this comparison, at the cost of higher overall error. Even that model predicts too much remaining life in 61.5% of the near-failure observations. The official test engines and policy holdout were reserved. [Full metrics](results/phase2/tree_metrics.csv) · [Near-failure comparison](results/phase2/tree_near_failure.png)
 
+### Phase 3 · Estimate failure risk
+
+A logistic curve maps the Random Forest's point estimate to the probability of simulated failure in the **next 20 operating cycles**. A row counts as an event when actual RUL is between 1 and 20 cycles. Rows at RUL zero are excluded because failure has already occurred.
+
+Five folds hold out whole engines within the 20-engine development split. Each probability is scored on an engine the calibrator did not use to fit that fold. The Random Forest stays fixed. The reference predicts the event rate observed in each fold's fitting engines.
+
+| Probability estimate | Brier score ↓ | Log loss ↓ |
+| --- | ---: | ---: |
+| Fold event rate | 0.08622 | 0.31465 |
+| RUL-based logistic curve | **0.02299** | **0.07406** |
+
+The Brier score is the mean squared difference between the probability and the binary outcome. The curve predicts 9.54% on average across 4,197 pre-failure observations, versus 9.53% observed. Calibration varies by risk band. In the 40–50% band, 8 of 37 observations were events, even though the mean prediction was 44.6%.
+
+These are development estimates on simulated data. The same 20 engines informed point-model selection, and several observations come from each engine. The official test set and policy holdout remain reserved. [Risk metrics](results/phase3/risk_metrics.csv) · [Reliability plot](results/phase3/reliability.png) · [Bin counts](results/phase3/reliability_bins.csv)
+
 ## Run locally
 
 Place `train_FD001.txt`, `test_FD001.txt`, and `RUL_FD001.txt` in `data/raw/`. Git ignores these files. The commands below were verified with Python 3.9.
@@ -73,9 +88,10 @@ python3.9 -m venv .venv
 .venv/bin/python -m src.model_rul
 .venv/bin/python -m src.compare_tree_models
 .venv/bin/python -m src.predict_rul
+.venv/bin/python -m src.failure_risk
 ```
 
-The analysis commands accept `--data-dir` and `--output-dir`. Results are saved to `results/phase1/` and `results/phase2/` by default.
+Analysis results are saved under `results/phase1/`, `results/phase2/`, and `results/phase3/`. Run each command with `--help` to see its data and output options.
 
 To regenerate the pixel-art flyby, run `.venv/bin/python -m src.animate_aircraft`.
 
@@ -94,7 +110,14 @@ required_columns = list(model.feature_names_in_)
 predicted_cycles = predict_rul(model, readings)
 ```
 
-Each row of `readings` represents one operating cycle and its sensor measurements. Predictions are point estimates in cycles. Failure probability calibration is the next milestone.
+Each row of `readings` represents one operating cycle and its sensor measurements. Predictions are point estimates in cycles. The failure-risk command fits a local calibrator for this specific forest and saves it to `models/fd001_risk_20_cycles.joblib`. Refit the calibrator whenever the forest changes.
+
+```python
+from src.failure_risk import RISK_MODEL_PATH, predict_failure_risk
+
+calibrator = joblib.load(RISK_MODEL_PATH)
+probability = predict_failure_risk(calibrator, predicted_cycles)
+```
 
 ## Presentation figures
 
@@ -110,5 +133,5 @@ Each row of `readings` represents one operating cycle and its sensor measurement
 | --- | --- | --- |
 | Data validation and exploration | Complete | Validated trajectories and degradation figures |
 | RUL modeling | In progress | Age-only, linear, and tree models compared on a fixed validation split |
-| Failure risk and maintenance policy | Planned | Calibrated risk estimates and policy backtests |
+| Failure risk and maintenance policy | In progress | 20-cycle risk estimate, followed by cost modeling and policy backtests |
 | Scheduling and dashboard | Planned | Capacity-constrained schedules and an interactive dashboard |
