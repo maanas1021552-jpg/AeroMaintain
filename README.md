@@ -74,6 +74,20 @@ The Brier score is the mean squared difference between the probability and the b
 
 These are development estimates on simulated data. The same 20 engines informed point-model selection, and several observations come from each engine. The official test set and policy holdout remain reserved. [Risk metrics](results/phase3/risk_metrics.csv) · [Reliability plot](results/phase3/reliability.png) · [Bin counts](results/phase3/reliability_bins.csv)
 
+### Phase 3 · Compare maintenance policies
+
+Replay one maintenance decision per engine on the 20 development trajectories. The risk-triggered policy acts at the first pre-failure observation with at least 50% estimated risk over the next 20 cycles. It uses out-of-fold probabilities. Fixed-age service triggers at cycle 180 if the engine is still operating. Failure takes priority if it occurs on the proposed service cycle.
+
+Illustrative costs are $20,000 for planned service plus $500 per unused operating cycle, or $70,000 for unplanned repair plus $30,000 in disruption. Each engine incurs one event cost. For a future service date, the expected cost weights the failure cost by the probability of failure by that date and the planned cost by the probability of survival. The planned cost uses expected unused life conditional on surviving to service.
+
+| Policy | Unplanned failures (out of 20) | Mean unused cycles per engine | Mean cost per engine |
+| --- | ---: | ---: | ---: |
+| Run to failure | 20 | 0.00 | $100,000 |
+| Fixed age | 3 | 34.40 | $49,200 |
+| Risk triggered | 0 | 24.35 | $32,175 |
+
+The risk-triggered policy had the lowest simulated cost at all four disruption assumptions tested ($0 to $60,000 per failure). The replay assumes immediate service, unlimited capacity, and a single event per engine. The final policy backtest will use the reserved engines. [Policy metrics](results/phase3/policy_metrics.csv) · [Sensitivity plot](results/phase3/cost_sensitivity.png)
+
 ## Run locally
 
 Place `train_FD001.txt`, `test_FD001.txt`, and `RUL_FD001.txt` in `data/raw/`. Git ignores these files. The commands below were verified with Python 3.9.
@@ -89,6 +103,7 @@ python3.9 -m venv .venv
 .venv/bin/python -m src.compare_tree_models
 .venv/bin/python -m src.predict_rul
 .venv/bin/python -m src.failure_risk
+.venv/bin/python -m src.simulation
 ```
 
 Analysis results are saved under `results/phase1/`, `results/phase2/`, and `results/phase3/`. Run each command with `--help` to see its data and output options.
@@ -133,5 +148,5 @@ probability = predict_failure_risk(calibrator, predicted_cycles)
 | --- | --- | --- |
 | Data validation and exploration | Complete | Validated trajectories and degradation figures |
 | RUL modeling | In progress | Age-only, linear, and tree models compared on a fixed validation split |
-| Failure risk and maintenance policy | In progress | 20-cycle risk estimate, followed by cost modeling and policy backtests |
+| Failure risk and maintenance policy | Development complete | 20-cycle risk estimate, cost model, and three policy baselines |
 | Scheduling and dashboard | Planned | Capacity-constrained schedules and an interactive dashboard |

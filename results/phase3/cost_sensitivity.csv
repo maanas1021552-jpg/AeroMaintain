@@ -1,0 +1,13 @@
+policy,engines,unplanned_failures,mean_unused_cycles,mean_cost,disruption_multiplier
+run_to_failure,20,20,0.00,70000.00,0.00
+fixed_age,20,3,34.40,44700.00,0.00
+risk_triggered,20,0,24.35,32175.00,0.00
+run_to_failure,20,20,0.00,85000.00,0.50
+fixed_age,20,3,34.40,46950.00,0.50
+risk_triggered,20,0,24.35,32175.00,0.50
+run_to_failure,20,20,0.00,100000.00,1.00
+fixed_age,20,3,34.40,49200.00,1.00
+risk_triggered,20,0,24.35,32175.00,1.00
+run_to_failure,20,20,0.00,130000.00,2.00
+fixed_age,20,3,34.40,53700.00,2.00
+risk_triggered,20,0,24.35,32175.00,2.00
