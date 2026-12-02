@@ -35,6 +35,17 @@ A seeded engine-level split assigns 60 complete trajectories to model fitting, 2
 
 Errors are in cycles and pooled across validation observations. Neither baseline uses sensor measurements. The age-only baseline overestimated RUL by **21.10 cycles on average** in the final 30 cycles, giving the next model a specific failure pattern to address. [Full metrics](results/phase2/baseline_metrics.csv)
 
+### Phase 2 · Test sensor features
+
+Two ordinary least-squares models use the same engine split. One uses operating age and current sensor readings. The other adds trailing means and standard deviations over up to 20 cycles per engine, including the current cycle. Sensor filtering and scaling use fitting engines only. Both models clip negative predictions to zero.
+
+| Linear model | Validation MAE | Validation RMSE | MAE at 0–30 cycles left |
+| --- | ---: | ---: | ---: |
+| Current readings | 26.26 | 34.31 | 11.89 |
+| Current readings and history | 26.40 | 34.56 | 10.73 |
+
+Current readings give the lowest overall MAE among the models evaluated so far. Adding history improves MAE near failure, where the history model still overestimates remaining life by 4.85 cycles on average. These are validation results. [Model metrics](results/phase2/linear_metrics.csv) · [Predicted versus actual RUL](results/phase2/linear_validation.png)
+
 ## Run locally
 
 Place `train_FD001.txt`, `test_FD001.txt`, and `RUL_FD001.txt` in `data/raw/`. Git ignores these files. The commands below were verified with Python 3.9.
@@ -44,9 +55,10 @@ python3.9 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -m src.explore_fd001
 .venv/bin/python -m src.benchmark_rul
+.venv/bin/python -m src.model_rul
 ```
 
-Both commands accept `--data-dir` and `--output-dir`. Results are saved to `results/phase1/` and `results/phase2/` by default.
+The analysis commands accept `--data-dir` and `--output-dir`. Results are saved to `results/phase1/` and `results/phase2/` by default.
 
 To regenerate the pixel-art flyby, run `.venv/bin/python -m src.animate_aircraft`.
 

@@ -1,0 +1,5 @@
+model,cohort,engines,rows,mae_cycles,rmse_cycles,mean_error_cycles
+linear_current,all_cycles,20,4217,26.2650,34.3134,0.4484
+linear_current,rul_0_to_30,20,620,11.8864,16.6210,5.2520
+linear_history,all_cycles,20,4217,26.3984,34.5631,2.0030
+linear_history,rul_0_to_30,20,620,10.7309,13.9081,4.8518

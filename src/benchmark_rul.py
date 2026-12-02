@@ -24,6 +24,29 @@ def split_engines(engine_ids: pd.Index) -> pd.Series:
     ).sort_index()
 
 
+def score_predictions(validation: pd.DataFrame, predictions: dict) -> pd.DataFrame:
+    """Score predicted RUL on all rows and the final 30 cycles."""
+    summary = []
+    for model, prediction in predictions.items():
+        error = prediction - validation["rul"]
+        for cohort, rows in (
+            ("all_cycles", validation),
+            ("rul_0_to_30", validation.loc[validation["rul"].le(NEAR_FAILURE_CYCLES)]),
+        ):
+            cohort_error = error.loc[rows.index]
+            summary.append({
+                "model": model,
+                "cohort": cohort,
+                "engines": rows["engine_id"].nunique(),
+                "rows": len(rows),
+                "mae_cycles": cohort_error.abs().mean(),
+                "rmse_cycles": np.sqrt(cohort_error.pow(2).mean()),
+                "mean_error_cycles": cohort_error.mean(),
+            })
+
+    return pd.DataFrame(summary)
+
+
 def benchmark(data_dir: Path, output_dir: Path) -> pd.DataFrame:
     train, _, _ = load_fd001(data_dir)
     membership = split_engines(pd.Index(train["engine_id"]))
@@ -43,25 +66,7 @@ def benchmark(data_dir: Path, output_dir: Path) -> pd.DataFrame:
         "constant_median": fit["rul"].median(),
         "age_only": validation["cycle"].map(age_predictions),
     }
-    summary = []
-    for model, prediction in predictions.items():
-        error = prediction - validation["rul"]
-        for cohort, rows in (
-            ("all_cycles", validation),
-            ("rul_0_to_30", validation.loc[validation["rul"].le(NEAR_FAILURE_CYCLES)]),
-        ):
-            cohort_error = error.loc[rows.index]
-            summary.append({
-                "model": model,
-                "cohort": cohort,
-                "engines": rows["engine_id"].nunique(),
-                "rows": len(rows),
-                "mae_cycles": cohort_error.abs().mean(),
-                "rmse_cycles": np.sqrt(cohort_error.pow(2).mean()),
-                "mean_error_cycles": cohort_error.mean(),
-            })
-
-    metrics = pd.DataFrame(summary)
+    metrics = score_predictions(validation, predictions)
     output_dir.mkdir(parents=True, exist_ok=True)
     membership.to_csv(output_dir / "engine_splits.csv")
     metrics.to_csv(output_dir / "baseline_metrics.csv", index=False, float_format="%.4f")
