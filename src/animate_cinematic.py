@@ -211,25 +211,58 @@ def draw_duelist(draw: ImageDraw.ImageDraw, x: int, feet: int, facing: int,
     draw.line([(hand[0] - facing * 2, hand[1] + 1), hand], fill="#464158", width=3)
 
 
-def draw_starfighter_duel(scene: Image.Image, frame: int) -> None:
-    """A brief, stylized saber clash on the crosswing's pass."""
-    draw = ImageDraw.Draw(scene)
-    draw.ellipse((202, 17, 231, 46), fill="#efad9c")
-    draw.rectangle((207, 25, 225, 28), fill="#ffc5a2")
-    for y in (37, 42):
-        draw.line((201, y, 232, y), fill="#716185")
-    beat = frame - DUEL_START
+def draw_duel_sky(draw: ImageDraw.ImageDraw, beat: int) -> None:
+    sun = ease(0, 15, beat)
+    sun_x, sun_y = round(221 - 5 * sun), round(-16 + 47 * sun)
+    draw.ellipse((sun_x - 14, sun_y - 14, sun_x + 14, sun_y + 14), fill="#efad9c")
+    draw.rectangle((sun_x - 9, sun_y - 6, sun_x + 9, sun_y - 3), fill="#ffc5a2")
+    for y in (sun_y + 6, sun_y + 11):
+        draw.line((sun_x - 14, y, sun_x + 14, y), fill="#716185")
+
+    if beat < 8:
+        return
+    jump = ease(8, 17, beat)
+    drift = ease(12, 34, beat)
+    x, y = round(43 + 29 * drift), round(31 + 7 * drift)
+    radius = max(2, round(15 * jump))
+    draw.ellipse((x - radius, y - radius, x + radius, y + radius),
+                 fill="#8493b4", outline="#36435f")
+    if radius > 5:
+        draw.arc((x - radius + 2, y - radius + 2, x + radius - 2, y + radius - 2),
+                 200, 330, fill="#b6c5db")
+        draw.line((x - radius + 2, y + 2, x + radius - 2, y + 2), fill="#4c5b79")
+        dish = max(2, radius // 4)
+        draw.ellipse((x - dish - 4, y - dish - 4, x - 4, y - 4),
+                     fill="#536380", outline="#a6b5cc")
+    if beat <= 13:
+        flare = (3, 9, 12, 8, 5, 2)[beat - 8]
+        draw.line((x - flare, y, x + flare, y), fill="#c5e9ff")
+        draw.line((x, y - flare, x, y + flare), fill="#fffdf5")
+        draw.line((x - flare - 10, y + 3, x - flare - 2, y + 1), fill="#7197d9")
+
+
+def draw_starfighter_duel(scene: Image.Image, x: int, y: int, beat: int, engagement: float) -> None:
+    """Bring the existing crosswing into the duel without replacing it."""
     approach = ease(0, 14, beat) * (1 - ease(20, 34, beat))
-    left = round(79 + 44 * approach)
-    right = WIDTH - left
-    left_y = 76 + round(2 * sin(tau * beat / 34))
+    duel_left = round(79 + 44 * approach)
+    left = round(x + (duel_left - x) * engagement)
+    right = round(WIDTH + 36 + (WIDTH - duel_left - WIDTH - 36) * engagement)
+    left_y = round(y + (76 + 2 * sin(tau * beat / 34) - y) * engagement)
     right_y = 76 - round(2 * sin(tau * beat / 34))
     contact = ease(10, 15, beat) * (1 - ease(17, 22, beat))
     left_tip = (round(left + 34 + (WIDTH / 2 - left - 34) * contact),
                 round((23 + 8 * sin(beat * .55)) * (1 - contact) + 36 * contact))
     right_tip = (round(right - 34 + (WIDTH / 2 - right + 34) * contact),
                  round((23 - 8 * sin(beat * .55)) * (1 - contact) + 36 * contact))
-    draw_starfighter(draw, left, left_y, "crosswing")
+    effects = Image.new("RGBA", scene.size)
+    draw_duel_sky(ImageDraw.Draw(effects), beat)
+    scene.paste(effects, (0, 0), effects.getchannel("A").point(
+        lambda value: round(value * engagement)
+    ))
+    draw_starfighter(ImageDraw.Draw(scene), left, left_y, "crosswing")
+
+    fighters = Image.new("RGBA", scene.size)
+    draw = ImageDraw.Draw(fighters)
     draw_tie(draw, right, right_y)
     draw_duelist(draw, left + 2, left_y - 3, 1, left_tip, cape=False)
     draw_duelist(draw, right - 2, right_y - 10, -1, right_tip, cape=True)
@@ -240,6 +273,9 @@ def draw_starfighter_duel(scene: Image.Image, frame: int) -> None:
         draw.line((x, y - radius, x, y + radius), fill="#ffffff", width=2)
         draw.point((x - radius, y + radius), fill="#f5ae7e")
         draw.point((x + radius, y - radius), fill="#f5ae7e")
+    scene.paste(fighters, (0, 0), fighters.getchannel("A").point(
+        lambda value: round(value * engagement)
+    ))
 
 
 def render() -> None:
@@ -266,14 +302,18 @@ def flyby(style: str, departing: Image.Image, incoming: Image.Image,
         scene = Image.new("RGB", (WIDTH, HEIGHT))
         draw = ImageDraw.Draw(scene)
         draw_landscape(draw, frame)
-        if style == "crosswing" and DUEL_START <= frame <= DUEL_END:
-            draw_starfighter_duel(scene, frame)
-            shot = scene
+        progress = frame / (FRAME_COUNT - 1)
+        boost = max(0, (frame - 91) / (FRAME_COUNT - 1 - 91))
+        x = round(-46 + WIDTH * progress + 130 * boost ** 2)
+        y = round(69 - 14 * progress + 1.5 * sin(tau * progress * 2))
+        crop = camera_crop(frame, x, y)
+        if style == "crosswing" and DUEL_START < frame < DUEL_END:
+            beat = frame - DUEL_START
+            engagement = ease(0, 8, beat) * (1 - ease(26, 34, beat))
+            draw_starfighter_duel(scene, x, y, beat, engagement)
+            crop = tuple(round(edge + (wide - edge) * engagement)
+                         for edge, wide in zip(crop, (0, 0, WIDTH, HEIGHT)))
         else:
-            progress = frame / (FRAME_COUNT - 1)
-            boost = max(0, (frame - 91) / (FRAME_COUNT - 1 - 91))
-            x = round(-46 + WIDTH * progress + 130 * boost ** 2)
-            y = round(69 - 14 * progress + 1.5 * sin(tau * progress * 2))
             if style == "racer" and HYPERSPACE_START <= frame <= HYPERSPACE_END:
                 scene = hyperspace_background(scene, x, y, frame)
                 draw = ImageDraw.Draw(scene)
@@ -281,9 +321,7 @@ def flyby(style: str, departing: Image.Image, incoming: Image.Image,
             draw_boost(draw, x, y, frame)
             draw_transformation(scene, x, y, frame, departing, incoming, halo)
             draw_reflections(draw, x, y, frame, style)
-            shot = scene.crop(camera_crop(frame, x, y)).resize(
-                (WIDTH, HEIGHT), Image.Resampling.NEAREST,
-            )
+        shot = scene.crop(crop).resize((WIDTH, HEIGHT), Image.Resampling.NEAREST)
         title_opacity = 1 - ease(24, 39, frame) + ease(86, 104, frame)
         if title_opacity:
             titled = shot.copy()
