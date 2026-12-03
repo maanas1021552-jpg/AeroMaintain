@@ -31,6 +31,8 @@ If the local model artifacts already exist, run the Streamlit command directly. 
 
 Sidebar controls apply when you run a scenario. Fleet and engine histories represent original trajectories. The schedule and costs represent policy replays under the chosen hypothetical assumptions.
 
+Turn on **Pixel mode** in the sidebar for the animated README flyby and its sunset palette. You can switch themes without losing the active scenario.
+
 Enable **Limit risk at service** and run the scenario to compare cost-only and risk-limited lookahead side by side. The schedule hover text reports estimated failure risk before a booked start. The comparison view reports how many planning cycles could not keep every engine under the limit.
 
 ### A two-minute demo

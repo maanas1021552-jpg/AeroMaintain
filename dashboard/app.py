@@ -29,6 +29,10 @@ POLICIES = {
     "fixed_age": ("Fixed age", SLATE),
     "run_to_failure": ("Run to failure", "#B88E96"),
 }
+PIXEL_PALETTE = {
+    MINT: "#58D4C1", BLUE: "#C0D8F6", AMBER: "#FFCD91", SLATE: "#A6AFCD",
+    "#A997E8": "#B598ED", "#B88E96": "#E88F91",
+}
 
 CSS = """
 <style>
@@ -82,11 +86,55 @@ button[data-testid^="stBaseButton-secondary"] {border-color: #486052;}
 </style>
 """
 
+PIXEL_CSS = """
+<style>
+[data-testid="stAppViewContainer"], header[data-testid="stHeader"] {background: #17182a;}
+section[data-testid="stSidebar"] {background: #242840; border-color: #65618a;}
+.st-key-pixel_hangar {
+  background: #2c365c; border: 2px solid #8180a9; border-radius: 0;
+  box-shadow: 5px 5px 0 #111322; padding: .55rem .7rem;
+}
+.st-key-pixel_hangar img {image-rendering: pixelated; max-height: 310px; object-fit: contain;}
+.pixel-label, .overline, .st-key-pixel_hangar h1 {
+  font-family: ui-monospace, monospace; color: #ffcd91;
+}
+.pixel-label {margin: 0; letter-spacing: .09em; font-size: .76rem;}
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.st-key-demo_2, .st-key-demo_4, div[data-testid="stMetric"] {
+  background: #282a43; border: 2px solid #65618a; border-radius: 0;
+  box-shadow: 4px 4px 0 #111322;
+}
+.demo-card h3, [data-testid="stMetricValue"], [data-testid="stMain"] h2 {
+  font-family: ui-monospace, monospace;
+}
+.demo-card .result {border-color: #575574;}
+.demo-card .preferred strong {color: #ffcd91;}
+[data-testid="stRadio"] [role="radiogroup"] label {
+  border-radius: 0; background: #292c45; border-color: #65618a;
+}
+[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) {
+  background: #4b4059; border-color: #ffcd91;
+}
+button[data-testid^="stBaseButton-primary"], button[data-testid^="stBaseButton-secondary"] {
+  border-radius: 0; box-shadow: 3px 3px 0 #111322;
+}
+button[data-testid^="stBaseButton-primary"] {
+  background: #ffcd91; border-color: #ffcd91; color: #2b233b;
+}
+button[data-testid^="stBaseButton-secondary"] {border-color: #a092b8;}
+</style>
+"""
+
 FILES = (
     RAW_DIR / "train_FD001.txt", RAW_DIR / "test_FD001.txt",
     RAW_DIR / "RUL_FD001.txt", MODEL_PATH, RISK_MODEL_PATH,
 )
-BENCHMARK = Path(__file__).resolve().parents[1] / "results/evaluation/policy_metrics.csv"
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+BENCHMARK = PROJECT_ROOT / "results/evaluation/policy_metrics.csv"
+PIXEL_BANNER = PROJECT_ROOT / "docs/assets/aeromaintain-eight-ship-flyby.gif"
 VIEWS = ("Demo", "Fleet overview", "Engine health", "Bay schedule", "Policy comparison")
 
 
@@ -207,15 +255,24 @@ def demo_view() -> None:
 
 
 def style_chart(fig: go.Figure, height: int = 345) -> go.Figure:
+    pixel = st.session_state.get("pixel_mode", False)
+    grid = "#403e59" if pixel else GRID
     fig.update_layout(
         template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(color="#BDC9D3", family="system-ui, sans-serif", size=12),
+        font=dict(color="#DDD8EB" if pixel else "#BDC9D3",
+                  family="ui-monospace, monospace" if pixel else "system-ui, sans-serif", size=12),
         margin=dict(l=10, r=24, t=14, b=20), height=height,
         hoverlabel=dict(bgcolor="#192936", font_color="#F5FAFD"),
     )
-    fig.update_xaxes(gridcolor=GRID, zerolinecolor=GRID, automargin=True)
-    fig.update_yaxes(gridcolor=GRID, zerolinecolor=GRID, automargin=True)
+    fig.update_xaxes(gridcolor=grid, zerolinecolor=grid, automargin=True)
+    fig.update_yaxes(gridcolor=grid, zerolinecolor=grid, automargin=True)
     return fig
+
+
+def chart_color(color: str) -> str:
+    if st.session_state.get("pixel_mode", False):
+        return PIXEL_PALETTE.get(color, color)
+    return color
 
 
 def show_chart(fig: go.Figure, key: str) -> None:
@@ -245,9 +302,10 @@ def fleet_view(history: pd.DataFrame, threshold: float) -> None:
         st.caption(f"{len(snapshot)} operating · {snapshot['risk'].ge(threshold).sum()} at or above the queue threshold")
         distribution = go.Figure(go.Histogram(
             x=snapshot["risk"], xbins=dict(start=0, end=1.01, size=.1),
-            marker_color=MINT, hovertemplate="Probability band %{x}<br>Engines %{y}<extra></extra>",
+            marker_color=chart_color(MINT),
+            hovertemplate="Probability band %{x}<br>Engines %{y}<extra></extra>",
         ))
-        distribution.add_vline(x=threshold, line_color=AMBER, line_dash="dash")
+        distribution.add_vline(x=threshold, line_color=chart_color(AMBER), line_dash="dash")
         distribution.update_xaxes(range=[0, 1.02], tickformat=".0%", title="Failure risk within 20 cycles")
         distribution.update_yaxes(title="Engines", dtick=1)
         show_chart(style_chart(distribution, 326), "risk_distribution")
@@ -277,11 +335,12 @@ def engine_view(history: pd.DataFrame, threshold: float) -> None:
             st.subheader(title)
             fig = go.Figure(go.Scatter(
                 x=visible["cycle"], y=visible[column], mode="lines",
-                line=dict(color=color, width=2), fill="tozeroy" if column == "risk" else None,
+                line=dict(color=chart_color(color), width=2),
+                fill="tozeroy" if column == "risk" else None,
                 fillcolor="rgba(113,229,199,.10)", name=title,
             ))
             if column == "risk":
-                fig.add_hline(y=threshold, line_color=AMBER, line_dash="dash")
+                fig.add_hline(y=threshold, line_color=chart_color(AMBER), line_dash="dash")
                 fig.update_yaxes(range=[0, 1.03], tickformat=".0%")
             fig.update_xaxes(title="Operating cycle")
             show_chart(style_chart(fig), f"engine_{column}")
@@ -303,7 +362,7 @@ def schedule_view(events: pd.DataFrame, scenario: Scenario) -> None:
             booked_risk = f"<br>Estimated risk before service {row.planned_service_risk:.1%}"
         fig.add_bar(
             x=[scenario.duration], base=[row.event_cycle], y=[names[bay]], orientation="h",
-            marker_color=POLICIES[picked][1], showlegend=False,
+            marker_color=chart_color(POLICIES[picked][1]), showlegend=False,
             hovertemplate=f"ENG {row.engine_id:03d}<br>Start {row.event_cycle}"
                           f"<br>End {available[bay]}{booked_risk}<extra></extra>",
         )
@@ -312,7 +371,7 @@ def schedule_view(events: pd.DataFrame, scenario: Scenario) -> None:
         names.append("Failure")
         fig.add_scatter(
             x=failed["event_cycle"], y=["Failure"] * len(failed), mode="markers",
-            marker=dict(color=AMBER, size=10, symbol="x"), showlegend=False,
+            marker=dict(color=chart_color(AMBER), size=10, symbol="x"), showlegend=False,
             text=failed["engine_id"].map(lambda engine: f"ENG {engine:03d}"),
             hovertemplate="%{text}<br>Failure at cycle %{x}<extra></extra>",
         )
@@ -327,7 +386,7 @@ def schedule_view(events: pd.DataFrame, scenario: Scenario) -> None:
 def policy_view(metrics: pd.DataFrame, costs: MaintenanceCosts) -> None:
     ranking = metrics.sort_values("mean_cost")
     labels = [POLICIES[name][0] for name in ranking["policy"]]
-    colors = [POLICIES[name][1] for name in ranking["policy"]]
+    colors = [chart_color(POLICIES[name][1]) for name in ranking["policy"]]
     left, right = st.columns(2, gap="medium")
     for panel, title, field, chart_key in [
         (left, "Cost per engine", "mean_cost", "cost"),
@@ -367,17 +426,24 @@ def policy_view(metrics: pd.DataFrame, costs: MaintenanceCosts) -> None:
             ("Unused life", ranking["mean_unused_cycles"] * costs.unused_life_per_cycle, SLATE),
         ]:
             chart.add_bar(name=name, x=values, y=labels, orientation="h",
-                          marker_color=color, hovertemplate="%{y}<br>$%{x:,.0f}<extra>%{fullData.name}</extra>")
+                          marker_color=chart_color(color),
+                          hovertemplate="%{y}<br>$%{x:,.0f}<extra>%{fullData.name}</extra>")
         chart.update_layout(barmode="stack", legend=dict(orientation="h", y=-.2))
         chart.update_xaxes(title="Mean cost per engine", tickprefix="$")
         chart.update_yaxes(autorange="reversed", showgrid=False)
         show_chart(style_chart(chart, 295), "cost_breakdown")
 
 
-def main() -> None:
-    st.set_page_config(page_title="AeroMaintain", page_icon="✈", layout="wide",
-                       initial_sidebar_state="expanded")
-    st.markdown(CSS, unsafe_allow_html=True)
+def show_header(pixel: bool) -> None:
+    if pixel:
+        with st.container(border=True, key="pixel_hangar"):
+            st.markdown(
+                '<h1 class="sr-only">AeroMaintain</h1>'
+                '<p class="pixel-label">NASA C-MAPSS / FD001 · Simulated fleet</p>',
+                unsafe_allow_html=True,
+            )
+            st.image(PIXEL_BANNER, width="stretch")
+        return
     st.markdown(
         '<div class="hero">'
         '<div><div class="overline">NASA C-MAPSS / FD001</div><h1>AeroMaintain</h1>'
@@ -388,6 +454,15 @@ def main() -> None:
         '<li>Bay reservations <span>Rolling schedule</span></li></ol></div>',
         unsafe_allow_html=True,
     )
+
+
+def main() -> None:
+    st.set_page_config(page_title="AeroMaintain", page_icon="✈", layout="wide",
+                       initial_sidebar_state="expanded")
+    pixel = st.sidebar.toggle("Pixel mode", key="pixel_mode",
+                              help="Use the README flyby and its arcade palette.")
+    st.markdown(CSS + (PIXEL_CSS if pixel else ""), unsafe_allow_html=True)
+    show_header(pixel)
     missing = [str(path.relative_to(RAW_DIR.parents[1])) for path in FILES if not path.is_file()]
     if missing:
         st.error("Missing local inputs: " + ", ".join(missing))
