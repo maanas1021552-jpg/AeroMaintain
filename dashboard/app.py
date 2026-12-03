@@ -104,58 +104,11 @@ button[data-testid^="stBaseButton-secondary"] {border-color: #a092b8;}
     translate: 0 3px;
     border-color: #ffcd91;
   }
-  @supports ((animation-timeline: view()) and (animation-range: entry)) {
-    :is(.st-key-demo_2, .st-key-demo_4, [class*="st-key-plot_panel_"]) {
-      position: relative;
-      view-timeline: --panel-burst block;
-    }
-    :is(.st-key-demo_2, .st-key-demo_4, [class*="st-key-plot_panel_"])::before,
-    :is(.st-key-demo_2, .st-key-demo_4, [class*="st-key-plot_panel_"])::after {
-      content: "";
-      position: absolute;
-      z-index: 2;
-      pointer-events: none;
-      top: -4px;
-      width: 9px;
-      height: 9px;
-      opacity: 0;
-      background: #fff9df;
-      animation: pixel-corner-burst auto steps(5, end) both;
-      animation-timeline: --panel-burst;
-    }
-    :is(.st-key-demo_2, .st-key-demo_4, [class*="st-key-plot_panel_"])::before {
-      left: 25px;
-      animation-range: entry 6% entry 67%;
-    }
-    :is(.st-key-demo_2, .st-key-demo_4, [class*="st-key-plot_panel_"])::after {
-      right: 25px;
-      transform: scaleX(-1);
-      animation-range: entry 23% entry 90%;
-    }
-  }
 }
 @keyframes pixel-shutter {
   from {clip-path: inset(0 0 88% 0);}
   85%  {clip-path: inset(0 0 0 0);}
   to   {clip-path: none;}
-}
-@keyframes pixel-corner-burst {
-  from {
-    opacity: 0;
-    box-shadow: 0 0 #ffcd91, 0 0 #ffe4a9, 0 0 #faadc4, 0 0 #d795ef,
-                0 0 #b598ed, 0 0 #8edfff, 0 0 #ff996d, 0 0 #fff3cc;
-  }
-  28% {
-    opacity: 1;
-    box-shadow: -8px 0 #ffcd91, 0 -8px #ffe4a9, 9px 0 #faadc4, 0 9px #d795ef,
-                15px -8px #b598ed, 18px 8px #8edfff, -9px 9px #ff996d, 10px 16px #fff3cc;
-  }
-  62% {opacity: .85;}
-  to {
-    opacity: 0;
-    box-shadow: -20px 0 #ffcd91, 0 -31px #ffe4a9, 28px 0 #faadc4, 0 23px #d795ef,
-                38px -22px #b598ed, 53px 19px #8edfff, -19px 23px #ff996d, 23px 35px #fff3cc;
-  }
 }
 
 @media (max-width: 760px) {
