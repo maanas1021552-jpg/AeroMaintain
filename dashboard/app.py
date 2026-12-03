@@ -134,7 +134,7 @@ FILES = (
 )
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 BENCHMARK = PROJECT_ROOT / "results/evaluation/policy_metrics.csv"
-PIXEL_BANNER = PROJECT_ROOT / "docs/assets/aeromaintain-eight-ship-flyby.gif"
+PIXEL_BANNER = PROJECT_ROOT / "docs/assets/aeromaintain-cinematic-flyby.gif"
 VIEWS = ("Demo", "Fleet overview", "Engine health", "Bay schedule", "Policy comparison")
 
 
@@ -460,7 +460,7 @@ def main() -> None:
     st.set_page_config(page_title="AeroMaintain", page_icon="✈", layout="wide",
                        initial_sidebar_state="expanded")
     pixel = st.sidebar.toggle("Pixel mode", key="pixel_mode",
-                              help="Use the README flyby and its arcade palette.")
+                              help="Show the cinematic pixel-art flyby and arcade palette.")
     st.markdown(CSS + (PIXEL_CSS if pixel else ""), unsafe_allow_html=True)
     show_header(pixel)
     missing = [str(path.relative_to(RAW_DIR.parents[1])) for path in FILES if not path.is_file()]

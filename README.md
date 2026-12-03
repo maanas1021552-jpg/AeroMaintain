@@ -31,7 +31,7 @@ If the local model artifacts already exist, run the Streamlit command directly. 
 
 Sidebar controls apply when you run a scenario. Fleet and engine histories represent original trajectories. The schedule and costs represent policy replays under the chosen hypothetical assumptions.
 
-Turn on **Pixel mode** in the sidebar for the animated README flyby and its sunset palette. You can switch themes without losing the active scenario.
+Turn on **Pixel mode** for a single-jet tracking shot in the README banner's sunset palette. The camera follows the jet and closes in on reflections across the cockpit, wing, and engine. You can switch themes without losing the active scenario.
 
 Enable **Limit risk at service** and run the scenario to compare cost-only and risk-limited lookahead side by side. The schedule hover text reports estimated failure risk before a booked start. The comparison view reports how many planning cycles could not keep every engine under the limit.
 
@@ -224,7 +224,7 @@ python3.9 -m venv .venv
 
 Analysis results are saved under `results/`. Run each command with `--help` to see its data and output options. For example, use `--bays 1 2 4 --duration 10` to customize the capacity replay.
 
-To regenerate the pixel-art flyby, run `.venv/bin/python -m src.animate_aircraft`.
+To regenerate the README flyby, run `.venv/bin/python -m src.animate_aircraft`. For the dashboard's tracking shot, run `.venv/bin/python -m src.animate_cinematic`.
 
 ## Run RUL inference
 
