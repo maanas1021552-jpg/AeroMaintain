@@ -214,6 +214,10 @@ def draw_duelist(draw: ImageDraw.ImageDraw, x: int, feet: int, facing: int,
 def draw_starfighter_duel(scene: Image.Image, frame: int) -> None:
     """A brief, stylized saber clash on the crosswing's pass."""
     draw = ImageDraw.Draw(scene)
+    draw.ellipse((202, 17, 231, 46), fill="#efad9c")
+    draw.rectangle((207, 25, 225, 28), fill="#ffc5a2")
+    for y in (37, 42):
+        draw.line((201, y, 232, y), fill="#716185")
     beat = frame - DUEL_START
     approach = ease(0, 14, beat) * (1 - ease(20, 34, beat))
     left = round(79 + 44 * approach)
