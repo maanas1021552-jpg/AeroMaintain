@@ -31,7 +31,7 @@ If the local model artifacts already exist, run the Streamlit command directly. 
 
 Sidebar controls apply when you run a scenario. Fleet and engine histories represent original trajectories. The schedule and costs represent policy replays under the chosen hypothetical assumptions.
 
-Turn on **Pixel mode** for a single-jet tracking shot in the README banner's sunset palette. The aircraft flashes, transforms, and boosts out of frame. The header joins the flash and alternates between NASA C-MAPSS and Simulated Fleet. The next pass starts with the transformed aircraft, cycling through the airliner, space courier, racer, and crosswing. You can switch themes without losing the active scenario.
+The dashboard uses the README banner's pixel-art sunset palette throughout. In its tracking shot, one aircraft flashes, transforms, and boosts out of frame. The single-line masthead flashes at the same moment, switching between NASA C-MAPSS and Simulated Fleet. The next pass starts with the transformed aircraft, cycling through the airliner, space courier, racer, and crosswing.
 
 Enable **Limit risk at service** and run the scenario to compare cost-only and risk-limited lookahead side by side. The schedule hover text reports estimated failure risk before a booked start. The comparison view reports how many planning cycles could not keep every engine under the limit.
 

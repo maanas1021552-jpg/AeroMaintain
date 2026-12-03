@@ -16,114 +16,83 @@ from src.maintenance_cost import MaintenanceCosts
 from src.predict_rul import MODEL_PATH, predict_rul
 from src.scheduler import DEFAULT_RISK_LIMIT, GUARDED_SCHEDULER, ServiceRiskLimit, service_forecasts
 
-MINT = "#B4ED97"
-BLUE = "#8BB6FF"
-AMBER = "#F8BE74"
-SLATE = "#A4B4C3"
-GRID = "#283936"
+MINT = "#58D4C1"
+BLUE = "#C0D8F6"
+AMBER = "#FFCD91"
+SLATE = "#A6AFCD"
+GRID = "#494460"
 POLICIES = {
     "lookahead": ("Lookahead", MINT),
     GUARDED_SCHEDULER: ("Risk-limited lookahead", AMBER),
     "highest_risk": ("Highest risk first", BLUE),
-    "first_come": ("First come", "#A997E8"),
+    "first_come": ("First come", "#B598ED"),
     "fixed_age": ("Fixed age", SLATE),
-    "run_to_failure": ("Run to failure", "#B88E96"),
+    "run_to_failure": ("Run to failure", "#E88F91"),
 }
-PIXEL_PALETTE = {
-    MINT: "#58D4C1", BLUE: "#C0D8F6", AMBER: "#FFCD91", SLATE: "#A6AFCD",
-    "#A997E8": "#B598ED", "#B88E96": "#E88F91",
-}
-
 CSS = """
 <style>
 .block-container {max-width: 1490px; padding: 3.65rem 2.8rem 3rem;}
-header[data-testid="stHeader"] {background: rgba(13,20,27,.95);}
-section[data-testid="stSidebar"] {border-right: 1px solid #2c3a39;}
-div[data-testid="stMetric"] {
-  padding: .85rem 1.1rem; background: #152129; border: 1px solid #2c3c3d;
-  border-radius: 14px; font-variant-numeric: tabular-nums;
-}
-div[data-testid="stMetricValue"] {font-weight: 670; letter-spacing: -.045em;}
-button[data-testid^="stBaseButton-primary"] {color: #14251a; font-weight: 710;}
-button[data-testid^="stBaseButton-secondary"] {border-color: #486052;}
-.hero {
-  display: grid; grid-template-columns: 1.65fr 1fr; align-items: center; gap: 2rem;
-  background: radial-gradient(ellipse at 95% 25%, #254434 0, transparent 63%),
-              linear-gradient(125deg, #192820, #111b24 78%);
-  border: 1px solid #394c3c; border-radius: 20px; padding: 1.65rem 2rem;
-}
-.hero h1 {font-size: clamp(2.25rem, 5vw, 4.25rem); line-height: 1; margin: .48rem 0 .55rem;
-          padding: 0; letter-spacing: -.075em; font-weight: 770; color: #f4f8ef;}
-.hero p {color: #bccdc1; margin: 0; font-size: 1rem;}
-.overline {color: #b4ed97; letter-spacing: .13em; font-size: .69rem;
-           text-transform: uppercase; font-weight: 680;}
-.process {display: grid; grid-template-columns: 1fr; gap: .45rem; margin: 0; padding: 0;
-          list-style: none; color: #e5eedf; font-size: .83rem;}
-.process li {display: flex; justify-content: space-between; gap: 1rem; align-items: center;
-             padding: .54rem .68rem; border: 1px solid #435748; border-radius: 8px;
-             background: rgba(15,29,23,.5);}
-.process span {color: #a8c3ac; font-size: .72rem; white-space: nowrap;}
-[data-testid="stRadio"] [role="radiogroup"] {gap: .4rem; flex-wrap: wrap;}
-[data-testid="stRadio"] [role="radiogroup"] label {
-  border: 1px solid #2a3b38; border-radius: 9px; padding: .37rem .65rem;
-  background: #172229; margin: 0;
-}
-[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) {
-  border-color: #79976c; background: #293a2c;
-}
-.st-key-demo_2, .st-key-demo_4 {border-radius: 16px; border-color: #38483d;
-                           background: linear-gradient(165deg, #1b2828, #141e25 72%);}
-.demo-card h3 {font-size: 1.44rem; padding: .25rem 0 .62rem; letter-spacing: -.02em;}
-.demo-card .result {display: flex; align-items: center; justify-content: space-between;
-                    gap: .8rem; padding: .47rem 0; border-top: 1px solid #37453e;}
-.demo-card .result strong {color: #f1f5ee;}
-.demo-card .result span {color: #bac6bd; font-size: .87rem; text-align: right;}
-.demo-card .preferred strong {color: #b4ed97;}
-@media (max-width: 760px) {
-  .block-container {padding: 2.7rem 1rem;}
-  .hero {grid-template-columns: 1fr; gap: 1.2rem; padding: 1.3rem 1.15rem;}
-}
-</style>
-"""
-
-PIXEL_CSS = """
-<style>
-[data-testid="stAppViewContainer"], header[data-testid="stHeader"] {background: #17182a;}
-section[data-testid="stSidebar"] {background: #242840; border-color: #65618a;}
+header[data-testid="stHeader"] {background: #17182a;}
+section[data-testid="stSidebar"] {border-right: 2px solid #65618a;}
+section[data-testid="stSidebar"] h2, [data-testid="stMain"] h2,
+.demo-card h3, div[data-testid="stMetricValue"] {font-family: ui-monospace, monospace;}
 .st-key-pixel_hangar {
-  background: #2c365c; border: 2px solid #8180a9; border-radius: 0;
+  background: #242845; border: 2px solid #8180a9; border-radius: 0;
   box-shadow: 5px 5px 0 #111322; padding: .55rem .7rem;
 }
 .st-key-pixel_hangar img {image-rendering: pixelated; max-height: 310px; object-fit: contain;}
-.overline, .st-key-pixel_hangar h1 {
-  font-family: ui-monospace, monospace; color: #ffcd91;
-}
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
-.st-key-demo_2, .st-key-demo_4, div[data-testid="stMetric"] {
-  background: #282a43; border: 2px solid #65618a; border-radius: 0;
-  box-shadow: 4px 4px 0 #111322;
+.overline {
+  color: #ffcd91; font: 700 .69rem ui-monospace, monospace;
+  letter-spacing: .12em; text-transform: uppercase;
 }
-.demo-card h3, [data-testid="stMetricValue"], [data-testid="stMain"] h2 {
-  font-family: ui-monospace, monospace;
+.st-key-demo_2, .st-key-demo_4, [class*="st-key-plot_panel_"], [data-testid="stForm"],
+div[data-testid="stMetric"], [data-testid="stExpander"] details,
+[data-testid="stDataFrame"] {
+  border: 2px solid #65618a; border-radius: 0;
+  background: #282a43; box-shadow: 4px 4px 0 #111322;
 }
-.demo-card .result {border-color: #575574;}
+div[data-testid="stMetric"] {padding: .85rem 1.1rem; font-variant-numeric: tabular-nums;}
+div[data-testid="stMetricValue"] {font-weight: 690; letter-spacing: -.035em;}
+.demo-card h3 {font-size: 1.35rem; padding: .25rem 0 .62rem;}
+.demo-card .result {
+  display: flex; align-items: center; justify-content: space-between; gap: .8rem;
+  padding: .47rem 0; border-top: 1px dashed #73739b;
+}
+.demo-card .result span {color: #d1c8e0; font-size: .87rem; text-align: right;}
 .demo-card .preferred strong {color: #ffcd91;}
+.pixel-heading {
+  display: flex; align-items: center; gap: .65em;
+  font: 700 1.3rem ui-monospace, monospace; margin: 0 0 .55rem;
+}
+.pixel-heading::before {
+  content: ""; width: 6px; height: 6px; flex: 0 0 6px; margin: 0 4px;
+  background: #fff3cc;
+  box-shadow: -4px 0 #ffcd91, 4px 0 #ffcd91, 0 -4px #ffcd91, 0 4px #ffcd91;
+}
+[data-testid="stRadio"] [role="radiogroup"] {gap: .4rem; flex-wrap: wrap;}
 [data-testid="stRadio"] [role="radiogroup"] label {
-  border-radius: 0; background: #292c45; border-color: #65618a;
+  border: 1px solid #65618a; border-radius: 0; background: #292c45;
+  padding: .38rem .65rem; margin: 0;
 }
 [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) {
   background: #4b4059; border-color: #ffcd91;
 }
+button[data-testid^="stBaseButton"], [data-baseweb="select"] > div,
+[data-baseweb="input"] {border-radius: 0;}
 button[data-testid^="stBaseButton-primary"], button[data-testid^="stBaseButton-secondary"] {
-  border-radius: 0; box-shadow: 3px 3px 0 #111322;
+  box-shadow: 3px 3px 0 #111322;
 }
 button[data-testid^="stBaseButton-primary"] {
-  background: #ffcd91; border-color: #ffcd91; color: #2b233b;
+  background: #ffcd91; border-color: #ffcd91; color: #2b233b; font-weight: 700;
 }
 button[data-testid^="stBaseButton-secondary"] {border-color: #a092b8;}
+@media (max-width: 760px) {
+  .block-container {padding: 2.7rem 1rem;}
+}
 </style>
 """
 
@@ -223,8 +192,12 @@ def scenario_controls() -> Scenario:
     return st.session_state.get("active_scenario", Scenario())
 
 
+def panel_heading(title: str) -> None:
+    st.markdown(f'<h2 class="pixel-heading">{title}</h2>', unsafe_allow_html=True)
+
+
 def demo_view() -> None:
-    st.subheader("When does planning ahead pay off?")
+    panel_heading("When does planning ahead pay off?")
     st.caption("20 reserved FD001 engines · 10 cycles per service · benchmark cost assumptions")
     recorded = pd.read_csv(BENCHMARK)
     for bay_count, column in zip((2, 4), st.columns(2, gap="medium")):
@@ -254,24 +227,15 @@ def demo_view() -> None:
 
 
 def style_chart(fig: go.Figure, height: int = 345) -> go.Figure:
-    pixel = st.session_state.get("pixel_mode", False)
-    grid = "#403e59" if pixel else GRID
     fig.update_layout(
         template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(color="#DDD8EB" if pixel else "#BDC9D3",
-                  family="ui-monospace, monospace" if pixel else "system-ui, sans-serif", size=12),
+        font=dict(color="#DDD8EB", family="ui-monospace, monospace", size=12),
         margin=dict(l=10, r=24, t=14, b=20), height=height,
         hoverlabel=dict(bgcolor="#192936", font_color="#F5FAFD"),
     )
-    fig.update_xaxes(gridcolor=grid, zerolinecolor=grid, automargin=True)
-    fig.update_yaxes(gridcolor=grid, zerolinecolor=grid, automargin=True)
+    fig.update_xaxes(gridcolor=GRID, zerolinecolor=GRID, automargin=True)
+    fig.update_yaxes(gridcolor=GRID, zerolinecolor=GRID, automargin=True)
     return fig
-
-
-def chart_color(color: str) -> str:
-    if st.session_state.get("pixel_mode", False):
-        return PIXEL_PALETTE.get(color, color)
-    return color
 
 
 def show_chart(fig: go.Figure, key: str) -> None:
@@ -283,8 +247,8 @@ def fleet_view(history: pd.DataFrame, threshold: float) -> None:
     cycle = st.slider("Fleet observation cycle", 1, int(history["cycle"].max()), 180)
     snapshot = history.loc[history["cycle"].eq(cycle)].sort_values("risk", ascending=False)
     left, right = st.columns([1.35, 1], gap="medium")
-    with left, st.container(border=True):
-        st.subheader("Fleet risk ranking")
+    with left, st.container(border=True, key="plot_panel_fleet"):
+        panel_heading("Fleet risk ranking")
         st.caption("Operating engines in the original simulated trajectories at this cycle.")
         ranking = snapshot[["engine_id", "predicted_rul", "risk"]].rename(columns={
             "engine_id": "Engine", "predicted_rul": "Predicted RUL", "risk": "20-cycle risk",
@@ -296,15 +260,15 @@ def fleet_view(history: pd.DataFrame, threshold: float) -> None:
             "20-cycle risk": st.column_config.ProgressColumn("20-cycle risk", min_value=0,
                                                             max_value=100, format="%.1f%%"),
         })
-    with right, st.container(border=True):
-        st.subheader("Risk distribution")
+    with right, st.container(border=True, key="plot_panel_risk"):
+        panel_heading("Risk distribution")
         st.caption(f"{len(snapshot)} operating · {snapshot['risk'].ge(threshold).sum()} at or above the queue threshold")
         distribution = go.Figure(go.Histogram(
             x=snapshot["risk"], xbins=dict(start=0, end=1.01, size=.1),
-            marker_color=chart_color(MINT),
+            marker_color=MINT,
             hovertemplate="Probability band %{x}<br>Engines %{y}<extra></extra>",
         ))
-        distribution.add_vline(x=threshold, line_color=chart_color(AMBER), line_dash="dash")
+        distribution.add_vline(x=threshold, line_color=AMBER, line_dash="dash")
         distribution.update_xaxes(range=[0, 1.02], tickformat=".0%", title="Failure risk within 20 cycles")
         distribution.update_yaxes(title="Engines", dtick=1)
         show_chart(style_chart(distribution, 326), "risk_distribution")
@@ -330,16 +294,16 @@ def engine_view(history: pd.DataFrame, threshold: float) -> None:
     for panel, title, column, color in [
         (left, "Sensor history", sensor, BLUE), (right, "Estimated failure risk", "risk", MINT)
     ]:
-        with panel, st.container(border=True):
-            st.subheader(title)
+        with panel, st.container(border=True, key=f"plot_panel_{column}"):
+            panel_heading(title)
             fig = go.Figure(go.Scatter(
                 x=visible["cycle"], y=visible[column], mode="lines",
-                line=dict(color=chart_color(color), width=2),
+                line=dict(color=color, width=2),
                 fill="tozeroy" if column == "risk" else None,
                 fillcolor="rgba(113,229,199,.10)", name=title,
             ))
             if column == "risk":
-                fig.add_hline(y=threshold, line_color=chart_color(AMBER), line_dash="dash")
+                fig.add_hline(y=threshold, line_color=AMBER, line_dash="dash")
                 fig.update_yaxes(range=[0, 1.03], tickformat=".0%")
             fig.update_xaxes(title="Operating cycle")
             show_chart(style_chart(fig), f"engine_{column}")
@@ -361,7 +325,7 @@ def schedule_view(events: pd.DataFrame, scenario: Scenario) -> None:
             booked_risk = f"<br>Estimated risk before service {row.planned_service_risk:.1%}"
         fig.add_bar(
             x=[scenario.duration], base=[row.event_cycle], y=[names[bay]], orientation="h",
-            marker_color=chart_color(POLICIES[picked][1]), showlegend=False,
+            marker_color=POLICIES[picked][1], showlegend=False,
             hovertemplate=f"ENG {row.engine_id:03d}<br>Start {row.event_cycle}"
                           f"<br>End {available[bay]}{booked_risk}<extra></extra>",
         )
@@ -370,7 +334,7 @@ def schedule_view(events: pd.DataFrame, scenario: Scenario) -> None:
         names.append("Failure")
         fig.add_scatter(
             x=failed["event_cycle"], y=["Failure"] * len(failed), mode="markers",
-            marker=dict(color=chart_color(AMBER), size=10, symbol="x"), showlegend=False,
+            marker=dict(color=AMBER, size=10, symbol="x"), showlegend=False,
             text=failed["engine_id"].map(lambda engine: f"ENG {engine:03d}"),
             hovertemplate="%{text}<br>Failure at cycle %{x}<extra></extra>",
         )
@@ -385,14 +349,14 @@ def schedule_view(events: pd.DataFrame, scenario: Scenario) -> None:
 def policy_view(metrics: pd.DataFrame, costs: MaintenanceCosts) -> None:
     ranking = metrics.sort_values("mean_cost")
     labels = [POLICIES[name][0] for name in ranking["policy"]]
-    colors = [chart_color(POLICIES[name][1]) for name in ranking["policy"]]
+    colors = [POLICIES[name][1] for name in ranking["policy"]]
     left, right = st.columns(2, gap="medium")
     for panel, title, field, chart_key in [
         (left, "Cost per engine", "mean_cost", "cost"),
         (right, "Unplanned failures", "unplanned_failures", "failure"),
     ]:
-        with panel, st.container(border=True):
-            st.subheader(title)
+        with panel, st.container(border=True, key=f"plot_panel_{chart_key}"):
+            panel_heading(title)
             values = ranking[field]
             text = [f"${value:,.0f}" if chart_key == "cost" else f"{value:d}" for value in values]
             fig = go.Figure(go.Bar(
@@ -425,7 +389,7 @@ def policy_view(metrics: pd.DataFrame, costs: MaintenanceCosts) -> None:
             ("Unused life", ranking["mean_unused_cycles"] * costs.unused_life_per_cycle, SLATE),
         ]:
             chart.add_bar(name=name, x=values, y=labels, orientation="h",
-                          marker_color=chart_color(color),
+                          marker_color=color,
                           hovertemplate="%{y}<br>$%{x:,.0f}<extra>%{fullData.name}</extra>")
         chart.update_layout(barmode="stack", legend=dict(orientation="h", y=-.2))
         chart.update_xaxes(title="Mean cost per engine", tickprefix="$")
@@ -433,35 +397,21 @@ def policy_view(metrics: pd.DataFrame, costs: MaintenanceCosts) -> None:
         show_chart(style_chart(chart, 295), "cost_breakdown")
 
 
-def show_header(pixel: bool) -> None:
-    if pixel:
-        with st.container(border=True, key="pixel_hangar"):
-            st.markdown(
-                '<h1 class="sr-only">AeroMaintain</h1>'
-                '<p class="sr-only">NASA C-MAPSS / FD001 · Simulated fleet</p>',
-                unsafe_allow_html=True,
-            )
-            st.image(PIXEL_BANNER, width="stretch")
-        return
-    st.markdown(
-        '<div class="hero">'
-        '<div><div class="overline">NASA C-MAPSS / FD001</div><h1>AeroMaintain</h1>'
-        '<p>Fleet maintenance planning for simulated turbofan engines.</p></div>'
-        '<ol class="process" aria-label="Maintenance decision pipeline">'
-        '<li>Sensor readings <span>Operating data</span></li>'
-        '<li>Failure risk <span>20-cycle horizon</span></li>'
-        '<li>Bay reservations <span>Rolling schedule</span></li></ol></div>',
-        unsafe_allow_html=True,
-    )
+def show_header() -> None:
+    with st.container(border=True, key="pixel_hangar"):
+        st.markdown(
+            '<h1 class="sr-only">AeroMaintain</h1>'
+            '<p class="sr-only">NASA C-MAPSS / FD001 · Simulated fleet</p>',
+            unsafe_allow_html=True,
+        )
+        st.image(PIXEL_BANNER, width="stretch")
 
 
 def main() -> None:
     st.set_page_config(page_title="AeroMaintain", page_icon="✈", layout="wide",
                        initial_sidebar_state="expanded")
-    pixel = st.sidebar.toggle("Pixel mode", key="pixel_mode",
-                              help="Show the cinematic pixel-art flyby and arcade palette.")
-    st.markdown(CSS + (PIXEL_CSS if pixel else ""), unsafe_allow_html=True)
-    show_header(pixel)
+    st.markdown(CSS, unsafe_allow_html=True)
+    show_header()
     missing = [str(path.relative_to(RAW_DIR.parents[1])) for path in FILES if not path.is_file()]
     if missing:
         st.error("Missing local inputs: " + ", ".join(missing))
@@ -495,7 +445,9 @@ def main() -> None:
     elif view == "Engine health":
         engine_view(history, scenario.risk_threshold)
     elif view == "Bay schedule":
-        schedule_view(events, scenario)
+        with st.container(border=True, key="plot_panel_bays"):
+            panel_heading("Service bay timeline")
+            schedule_view(events, scenario)
     else:
         policy_view(metrics, scenario.costs)
         if scenario.service_risk_limit is not None:

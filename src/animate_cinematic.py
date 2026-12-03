@@ -1,4 +1,4 @@
-"""Render a single-aircraft tracking shot for dashboard Pixel mode."""
+"""Render the dashboard's pixel-art aircraft loop."""
 
 from math import sin, tau
 from pathlib import Path
@@ -22,6 +22,8 @@ AIRCRAFT_CYCLE = tuple(REFLECTIONS)
 LABELS = (("NASA C-MAPSS / FD001", "#ffdda2"), ("SIMULATED FLEET", "#c5e9ff"))
 SPRITE_ORIGIN = (43, 22)
 SPRITE_SIZE = (86, 44)
+HEADER_HEIGHT = 23
+SWAP_FRAME = 89
 Label = tuple[Image.Image, str]
 
 
@@ -41,24 +43,24 @@ def label_mask(text: str) -> Image.Image:
     return mask
 
 
-def draw_label(shot: Image.Image, labels: tuple[Label, Label], frame: int,
-               focus: tuple[float, float]) -> None:
-    closing, opening = flash_progress(frame)
-    mask, color = labels[0] if frame < 89 else labels[1]
-    scale = 1 - closing if frame < 89 else opening
-    if scale <= 0:
-        return
-    # The label collapses into the aircraft's sparkle, then the next label expands out.
-    width, height = max(1, round(mask.width * scale)), max(1, round(mask.height * scale))
-    mask = mask.resize((width, height), Image.Resampling.NEAREST)
-    x = round(12 * scale + (focus[0] - width / 2) * (1 - scale))
-    y = round(3 * scale + (focus[1] - height / 2) * (1 - scale))
-    panel = Image.new("RGB", mask.size, color)
-    sweep = round((width + 12) * (frame % 40) / 39) - 6
-    draw = ImageDraw.Draw(panel)
-    draw.line((sweep + 3, 0, sweep, height - 1), fill="#fffdf5", width=2)
-    shot.paste("#202846", (x + 1, y + 1), mask)
-    shot.paste(panel, (x, y), mask)
+def draw_header(shot: Image.Image, wordmark: Image.Image,
+                labels: tuple[Label, Label], frame: int) -> None:
+    """Keep the wordmark and label fixed while one flash swaps the label."""
+    mask, color = labels[frame >= SWAP_FRAME]
+    ribbon = Image.new("RGB", (WIDTH, HEADER_HEIGHT), "#242845")
+    draw = ImageDraw.Draw(ribbon)
+    draw.line((0, HEADER_HEIGHT - 2, WIDTH - 1, HEADER_HEIGHT - 2), fill="#686d95")
+    for x in range(0, WIDTH, 4):
+        draw.point((x, HEADER_HEIGHT - 1), fill="#b598ed")
+    draw_wordmark(ribbon, wordmark, frame, center=(12 + wordmark.width // 2, 11))
+    position = (WIDTH - 12 - mask.width, 11 - mask.height // 2)
+    ribbon.paste("#151a33", (position[0] + 1, position[1] + 1), mask)
+    ribbon.paste(color, position, mask)
+
+    flash = .8 * (1 - ease(0, 4, abs(frame - SWAP_FRAME)))
+    if flash:
+        ribbon = Image.blend(ribbon, Image.new("RGB", ribbon.size, "#fff2c3"), flash)
+    shot.paste(ribbon, (0, 0))
 
 
 def draw_reflections(draw: ImageDraw.ImageDraw, x: int, y: int, frame: int, style: str) -> None:
@@ -148,10 +150,10 @@ def camera_crop(frame: int, x: int, y: int) -> tuple[int, int, int, int]:
     """Push in and pan across the airframe, then ease back to the wide shot."""
     tracking = ease(19, 40, frame) * (1 - ease(80, 105, frame))
     zoom = 1 + 1.75 * tracking
-    width, height = round(WIDTH / zoom), round(HEIGHT / zoom)
+    width, height = round(WIDTH / zoom), round((HEIGHT - HEADER_HEIGHT) / zoom)
     focus = 17 - 27 * ease(44, 58, frame) + 14 * ease(60, 72, frame)
     center_x = (WIDTH / 2) * (1 - tracking) + (x + focus) * tracking
-    center_y = (HEIGHT / 2) * (1 - tracking) + (y - 2) * tracking
+    center_y = (HEIGHT / 2 + 6) * (1 - tracking) + (y - 1) * tracking
     left = min(WIDTH - width, max(0, round(center_x - width / 2)))
     top = min(HEIGHT - height, max(0, round(center_y - height / 2)))
     return left, top, left + width, top + height
@@ -189,15 +191,11 @@ def flyby(style: str, departing: Image.Image, incoming: Image.Image,
         draw_boost(draw, x, y, frame)
         draw_transformation(scene, x, y, frame, departing, incoming, halo)
         draw_reflections(draw, x, y, frame, style)
-        left, top, right, bottom = camera_crop(frame, x, y)
-        shot = scene.crop((left, top, right, bottom)).resize((WIDTH, HEIGHT), Image.Resampling.NEAREST)
-        title_opacity = 1 - ease(24, 39, frame) + ease(86, 104, frame)
-        if title_opacity:
-            titled = shot.copy()
-            draw_wordmark(titled, wordmark, frame)
-            shot = Image.blend(shot, titled, title_opacity)
-        sparkle = ((x - left) * WIDTH / (right - left), (y - top) * HEIGHT / (bottom - top))
-        draw_label(shot, labels, frame, sparkle)
+        view = scene.crop(camera_crop(frame, x, y))
+        shot = Image.new("RGB", (WIDTH, HEIGHT))
+        shot.paste(view.resize((WIDTH, HEIGHT - HEADER_HEIGHT), Image.Resampling.NEAREST),
+                   (0, HEADER_HEIGHT))
+        draw_header(shot, wordmark, labels, frame)
         pixels = shot.convert("P", palette=Image.Palette.ADAPTIVE, colors=128)
         frames.append(pixels.resize((WIDTH * 3, HEIGHT * 3), Image.Resampling.NEAREST))
     return frames
