@@ -1,8 +1,10 @@
 """Reserve maintenance bays with a rolling expected-cost optimizer."""
 
 import argparse
+from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
+from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -21,6 +23,18 @@ from .simulation import development_predictions, summarize
 REPLAN_INTERVAL = 5
 NEIGHBORS = 150
 SCHEDULER = "lookahead"
+GUARDED_SCHEDULER = "risk_limited"
+DEFAULT_RISK_LIMIT = 0.10
+
+
+@dataclass(frozen=True)
+class ServiceRiskLimit:
+    by_delay: pd.DataFrame
+    maximum: float
+
+    def __post_init__(self) -> None:
+        if not 0 <= self.maximum <= 1:
+            raise ValueError("The service-date risk limit must be between 0 and 1")
 
 
 def forecast_from_reference(
@@ -28,8 +42,17 @@ def forecast_from_reference(
     costs: MaintenanceCosts,
 ) -> pd.DataFrame:
     """Forecast each day using observed outcomes near the input point prediction."""
+    return service_forecasts(predictions, reference_predictions, reference_rul, costs)[0]
+
+
+def service_forecasts(
+    predictions: pd.Series, reference_predictions: pd.Series, reference_rul: pd.Series,
+    costs: MaintenanceCosts,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Estimate cost and cumulative failure probability for each service delay."""
     delays = np.arange(HORIZON + 1)
     forecasts = np.empty((len(predictions), len(delays)))
+    failure_risk = np.empty_like(forecasts)
     truth = reference_rul.loc[reference_predictions.index].to_numpy()
     point = reference_predictions.to_numpy()
     failure_cost = costs.realized(True, 0)
@@ -37,10 +60,13 @@ def forecast_from_reference(
         nearest = np.argsort(np.abs(point - prediction), kind="stable")[:NEIGHBORS]
         remaining = truth[nearest, None] - delays
         # Each historical outcome contributes either a planned or a failure cost.
-        estimated = np.where(remaining <= 0, failure_cost,
+        failed = remaining <= 0
+        estimated = np.where(failed, failure_cost,
                              costs.planned_service + costs.unused_life_per_cycle * remaining)
         forecasts[row] = estimated.mean(axis=0)
-    return pd.DataFrame(forecasts, index=predictions.index, columns=delays)
+        failure_risk[row] = failed.mean(axis=0)
+    return (pd.DataFrame(forecasts, index=predictions.index, columns=delays),
+            pd.DataFrame(failure_risk, index=predictions.index, columns=delays))
 
 
 def cost_forecasts(operating: pd.DataFrame, point_rul: pd.Series,
@@ -79,12 +105,25 @@ def reserve(savings: np.ndarray, available: np.ndarray, duration: int) -> list[t
     return [(int(engines[i]), int(starts[i])) for i in np.flatnonzero(result.x > 0.5)]
 
 
+def reliability_savings(savings: np.ndarray, delay_risk: np.ndarray, limit: float) -> np.ndarray:
+    """Score starts by violations avoided first, then by cost savings."""
+    over_limit = (delay_risk > limit).astype(int)
+    violations_avoided = over_limit[:, [-1]] - over_limit[:, :-1]
+    # Include deferral (zero savings) in the range of possible fleet cost differences.
+    cost_range = (np.maximum(savings.max(axis=1), 0) - np.minimum(savings.min(axis=1), 0)).sum()
+    return savings + (2 * cost_range + 1) * violations_avoided
+
+
 def replay_schedule(rows: pd.DataFrame, risk: pd.Series, forecasts: pd.DataFrame,
-                    bays: int, duration: int) -> pd.DataFrame:
+                    bays: int, duration: int, *,
+                    service_limit: Optional[ServiceRiskLimit] = None) -> pd.DataFrame:
     """Refresh reservations every five cycles and execute their committed starts."""
     if bays < 1 or duration < 1:
         raise ValueError("Bays and duration must be positive")
-    reservations: dict[int, tuple[int, int]] = {}
+    reservations: dict[int, tuple[int, float, Optional[float]]] = {}
+    policy = SCHEDULER if service_limit is None else GUARDED_SCHEDULER
+    forced_exceptions = 0
+    planning_cycles_with_exceptions = 0
     release_cycles: list[int] = []
     resolved: set[int] = set()
     events = []
@@ -96,7 +135,7 @@ def replay_schedule(rows: pd.DataFrame, risk: pd.Series, forecasts: pd.DataFrame
         for row in active.loc[active["rul"].eq(0)].itertuples():
             reservations.pop(row.engine_id, None)
             events.append({
-                "engine_id": row.engine_id, "policy": SCHEDULER, "event_cycle": cycle,
+                "engine_id": row.engine_id, "policy": policy, "event_cycle": cycle,
                 "unplanned_failure": True, "unused_cycles": 0,
                 "plan_cycle": None, "risk_at_plan": None, "risk_at_service": None,
             })
@@ -110,26 +149,49 @@ def replay_schedule(rows: pd.DataFrame, risk: pd.Series, forecasts: pd.DataFrame
                 savings = current_cost[:, [-1]] - current_cost[:, :-1]
                 cycles = np.arange(cycle, cycle + HORIZON + duration - 1)
                 available = bays - (np.asarray(release_cycles)[:, None] > cycles).sum(axis=0)
-                for row_number, delay in reserve(savings, available, duration):
+                if service_limit is not None:
+                    delay_risk = service_limit.by_delay.loc[operating.index].to_numpy()
+                    savings = reliability_savings(savings, delay_risk, service_limit.maximum)
+                starts = reserve(savings, available, duration)
+                if service_limit is not None:
+                    planned_delays = np.full(len(operating), HORIZON)
+                    for row_number, delay in starts:
+                        planned_delays[row_number] = delay
+                    exceptions = int(
+                        (delay_risk[np.arange(len(operating)), planned_delays] > service_limit.maximum).sum()
+                    )
+                    forced_exceptions += exceptions
+                    planning_cycles_with_exceptions += int(exceptions > 0)
+                for row_number, delay in starts:
                     row = operating.iloc[row_number]
-                    reservations[int(row["engine_id"])] = cycle + delay, row["queue_risk"]
+                    booked_risk = None if service_limit is None else delay_risk[row_number, delay]
+                    reservations[int(row["engine_id"])] = cycle + delay, row["queue_risk"], booked_risk
                 plan_cycle = cycle
 
         for row in operating.itertuples():
-            due, risk_at_plan = reservations.get(row.engine_id, (None, None))
+            due, risk_at_plan, booked_risk = reservations.get(row.engine_id, (None, None, None))
             if due == cycle:
-                events.append({
-                    "engine_id": row.engine_id, "policy": SCHEDULER, "event_cycle": cycle,
+                event = {
+                    "engine_id": row.engine_id, "policy": policy, "event_cycle": cycle,
                     "unplanned_failure": False, "unused_cycles": int(row.rul),
                     "plan_cycle": plan_cycle, "risk_at_plan": risk_at_plan,
                     "risk_at_service": row.queue_risk,
-                })
+                }
+                if service_limit is not None:
+                    event["planned_service_risk"] = booked_risk
+                events.append(event)
                 resolved.add(row.engine_id)
                 release_cycles.append(cycle + duration)
                 del reservations[row.engine_id]
     if len(resolved) != rows["engine_id"].nunique():
         raise ValueError("Schedule replay requires complete run-to-failure trajectories")
-    return pd.DataFrame(events)
+    result = pd.DataFrame(events)
+    if service_limit is not None:
+        if "planned_service_risk" not in result:
+            result["planned_service_risk"] = np.nan
+        result.attrs.update(forced_exceptions=forced_exceptions,
+                            planning_cycles_with_exceptions=planning_cycles_with_exceptions)
+    return result
 
 
 def compare(data_dir: Path, model_path: Path, output_dir: Path,

@@ -6,7 +6,10 @@ from unittest import TestCase
 import numpy as np
 import pandas as pd
 
-from src.scheduler import replay_schedule, reserve
+from src.maintenance_cost import MaintenanceCosts
+from src.scheduler import (
+    ServiceRiskLimit, reliability_savings, replay_schedule, reserve, service_forecasts,
+)
 
 
 class SchedulerTests(TestCase):
@@ -57,3 +60,42 @@ class SchedulerTests(TestCase):
         # The second engine enters after the initial plan and fails before the next replan.
         self.assertEqual(events.loc[9, "event_cycle"], 4)
         self.assertTrue(events.loc[9, "unplanned_failure"])
+
+    def test_risk_limit_prioritizes_safe_booking_over_cost(self):
+        costs = np.array([[-30, -10], [80, 20]])
+        risk = np.array([[0., .20, .30], [0., .05, .05]])
+        objective = reliability_savings(costs, risk, .10)
+        self.assertEqual(reserve(objective, np.ones(3), 2), [(0, 0)])
+
+    def test_infeasible_limit_preserves_capacity_and_reports_deferral(self):
+        rows = pd.DataFrame({
+            "engine_id": [7, 7, 9, 9], "cycle": [1, 2, 1, 2],
+            "rul": [1, 0, 1, 0],
+        })
+        risk = pd.Series([.9, .9], index=[0, 2])
+        costs = pd.DataFrame([[60, *([50] * 20)]] * 2, index=risk.index)
+        by_delay = pd.DataFrame([[0, *([.9] * 20)]] * 2, index=risk.index)
+        events = replay_schedule(rows, risk, costs, 1, 2,
+                                 service_limit=ServiceRiskLimit(by_delay, .1))
+        self.assertEqual(events["unplanned_failure"].tolist(), [False, True])
+        self.assertEqual(events.attrs["planning_cycles_with_exceptions"], 1)
+        self.assertEqual(events.attrs["forced_exceptions"], 1)
+
+    def test_risk_equal_to_limit_is_allowed(self):
+        savings = np.array([[2, 9]])
+        risk = np.array([[0, 0.1, 0.2]])
+        objective = reliability_savings(savings, risk, .1)
+        self.assertEqual(reserve(objective, np.ones(3), 2), [(0, 1)])
+
+    def test_unrestricted_limit_reproduces_cost_objective(self):
+        savings = np.array([[2, -9], [12, 0]])
+        risk = np.array([[0, 0.2, 0.5], [0, 0.7, 1]])
+        np.testing.assert_array_equal(reliability_savings(savings, risk, 1.0), savings)
+
+    def test_service_risk_counts_failures_on_the_proposed_start(self):
+        costs, risk = service_forecasts(
+            pd.Series([5.0]), pd.Series([5.0, 6.0]), pd.Series([2, 4]),
+            MaintenanceCosts(),
+        )
+        self.assertEqual(risk.iloc[0, :5].tolist(), [0, 0, .5, .5, 1])
+        self.assertEqual(costs.iloc[0, 2], 60_500)

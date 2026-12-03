@@ -30,6 +30,8 @@ If the local model artifacts already exist, run the Streamlit command directly. 
 
 Sidebar controls apply when you run a scenario. Fleet and engine histories represent original trajectories. The schedule and costs represent policy replays under the chosen hypothetical assumptions.
 
+Enable **Limit risk at service** and run the scenario to compare cost-only and risk-limited lookahead side by side. The schedule hover text reports estimated failure risk before a booked start. The comparison view reports how many planning cycles could not keep every engine under the limit.
+
 ## Results
 
 ### Phase 1 · Understand degradation
@@ -170,6 +172,21 @@ Comparisons are paired so that the queue rules and lookahead scheduler see the s
 
 With four bays, lookahead reduced costs in 23 of 24 scenarios but increased failures in three. With two bays and the widest arrival spread, it caused more failures in five of eight scenarios. A policy that minimizes this cost model can accept more failures to avoid servicing engines early. [Full sensitivity summary](results/evaluation/stress_summary.csv)
 
+### Reliability · Limit estimated risk before service
+
+The scheduler estimates the chance an engine fails by each possible service start using the same 150 historical outcomes as the cost forecast. The risk-limited version minimizes the number of engines above the limit before it minimizes expected cost. This also applies to an engine deferred to the end of the 20-cycle planning window. If the bay constraints permit a plan within the limit, the optimizer selects one. Otherwise it uses the fewest exceptions without exceeding bay capacity.
+
+The limit applies to the model's estimated risk when a reservation is made. It does not guarantee a realized failure rate or account for risk accumulated across repeated planning windows. The dashboard keeps both lookahead policies visible for comparison.
+
+| Service-date risk limit | Bays | Scenarios with fewer failures | Scenarios with more failures | Median change in cost per engine |
+| ---: | ---: | ---: | ---: | ---: |
+| 5% | 2 | 2 / 24 | 4 / 24 | +$207 |
+| 5% | 4 | 1 / 24 | 0 / 24 | $0 |
+| 10% | 2 | 2 / 24 | 2 / 24 | $0 |
+| 10% | 4 | 0 / 24 | 0 / 24 | $0 |
+
+Relative to cost-only lookahead, the 5% limit prevented one failure in total with four bays and added three with two bays. The same simulated engines are replayed in every scenario. Tightening the limit can change who gets a scarce bay without improving realized fleet reliability. [Trade-off plot](results/evaluation/reliability_tradeoff.png) · [Scenario results](results/evaluation/reliability_scenarios.csv)
+
 ## Run locally
 
 Place `train_FD001.txt`, `test_FD001.txt`, and `RUL_FD001.txt` in `data/raw/`. Git ignores these files. The commands below were verified with Python 3.9.
@@ -190,6 +207,7 @@ python3.9 -m venv .venv
 .venv/bin/python -m src.scheduler
 .venv/bin/python -m src.evaluate_holdouts
 .venv/bin/python -m src.stress_policies
+.venv/bin/python -m src.evaluate_reliability
 .venv/bin/python -m unittest discover -s tests
 ```
 

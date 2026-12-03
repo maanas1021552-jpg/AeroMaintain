@@ -1,6 +1,7 @@
 """AeroMaintain's interactive FD001 simulation dashboard."""
 
 from dataclasses import dataclass
+from typing import Optional
 
 import joblib
 import pandas as pd
@@ -12,7 +13,7 @@ from src.evaluate_holdouts import policy_splits, score_policies
 from src.failure_risk import RISK_MODEL_PATH, predict_failure_risk
 from src.maintenance_cost import MaintenanceCosts
 from src.predict_rul import MODEL_PATH, predict_rul
-from src.scheduler import forecast_from_reference
+from src.scheduler import DEFAULT_RISK_LIMIT, GUARDED_SCHEDULER, ServiceRiskLimit, service_forecasts
 
 MINT = "#71E5C7"
 BLUE = "#8BB6FF"
@@ -21,6 +22,7 @@ SLATE = "#A4B4C3"
 GRID = "#233542"
 POLICIES = {
     "lookahead": ("Lookahead", MINT),
+    GUARDED_SCHEDULER: ("Risk-limited lookahead", AMBER),
     "highest_risk": ("Highest risk first", BLUE),
     "first_come": ("First come", "#A997E8"),
     "fixed_age": ("Fixed age", SLATE),
@@ -68,6 +70,7 @@ class Scenario:
     duration: int = 10
     risk_threshold: float = .50
     costs: MaintenanceCosts = MaintenanceCosts()
+    service_risk_limit: Optional[float] = None
 
 
 @st.cache_data(show_spinner="Loading FD001 fleet and saved models…")
@@ -85,12 +88,15 @@ def load_fleet(file_versions: tuple[int, ...]):
 @st.cache_data(show_spinner="Replaying policies and reserving bays…", max_entries=20)
 def run_scenario(scenario: Scenario, file_versions: tuple[int, ...]):
     fleet, history, reference_prediction, reference_rul = load_fleet(file_versions)
-    forecasts = forecast_from_reference(
+    forecasts, risk_by_delay = service_forecasts(
         history["predicted_rul"], reference_prediction, reference_rul, scenario.costs
     )
+    limit = (None if scenario.service_risk_limit is None
+             else ServiceRiskLimit(risk_by_delay, scenario.service_risk_limit))
     return score_policies(
         fleet, history["risk"], forecasts, capacities=(scenario.bays,),
         duration=scenario.duration, threshold=scenario.risk_threshold, costs=scenario.costs,
+        service_limit=limit,
     )
 
 
@@ -101,6 +107,13 @@ def scenario_controls() -> Scenario:
         duration = st.slider("Service duration (cycles)", 1, 20, 10)
         threshold = st.slider("Queue risk threshold", 10, 90, 50, 5,
                               format="%d%%", help="Applied to the two predictive queue rules.")
+        use_limit = st.checkbox("Limit risk at service", help=(
+            "Add a lookahead policy that minimizes over-limit plans first, then cost."
+        ))
+        limit = st.slider(
+            "Service-date risk limit", 0, 50, round(DEFAULT_RISK_LIMIT * 100), 5, format="%d%%",
+            help="Used only when the service-date risk limit is enabled.",
+        )
         with st.expander("Cost assumptions ($)"):
             planned = st.number_input("Planned service", 0, 500_000, 20_000, 1_000)
             repair = st.number_input("Unplanned repair", 0, 500_000, 70_000, 1_000)
@@ -108,7 +121,8 @@ def scenario_controls() -> Scenario:
             unused = st.number_input("Unused life per cycle", 0, 10_000, 500, 50)
         if st.form_submit_button("Run scenario", type="primary", width="stretch"):
             st.session_state["active_scenario"] = Scenario(
-                bays, duration, threshold / 100, MaintenanceCosts(planned, repair, disruption, unused)
+                bays, duration, threshold / 100, MaintenanceCosts(planned, repair, disruption, unused),
+                limit / 100 if use_limit else None,
             )
     st.sidebar.caption("All engines start together. Each planned service occupies one bay.")
     return st.session_state.get("active_scenario", Scenario())
@@ -196,7 +210,8 @@ def engine_view(history: pd.DataFrame, threshold: float) -> None:
 
 
 def schedule_view(events: pd.DataFrame, scenario: Scenario) -> None:
-    picked = st.selectbox("Schedule policy", list(POLICIES), format_func=lambda item: POLICIES[item][0])
+    options = [policy for policy in POLICIES if events["policy"].eq(policy).any()]
+    picked = st.selectbox("Schedule policy", options, format_func=lambda item: POLICIES[item][0])
     selected = events.loc[events["policy"].eq(picked)].sort_values(["event_cycle", "engine_id"])
     st.caption("Bars show planned bay occupancy. Failure markers use realized simulated outcomes.")
     fig = go.Figure()
@@ -205,11 +220,14 @@ def schedule_view(events: pd.DataFrame, scenario: Scenario) -> None:
     for row in selected.loc[~selected["unplanned_failure"]].itertuples():
         bay = min(range(scenario.bays), key=available.__getitem__)
         available[bay] = row.event_cycle + scenario.duration
+        booked_risk = ""
+        if picked == GUARDED_SCHEDULER:
+            booked_risk = f"<br>Estimated risk before service {row.planned_service_risk:.1%}"
         fig.add_bar(
             x=[scenario.duration], base=[row.event_cycle], y=[names[bay]], orientation="h",
             marker_color=POLICIES[picked][1], showlegend=False,
             hovertemplate=f"ENG {row.engine_id:03d}<br>Start {row.event_cycle}"
-                          f"<br>End {available[bay]}<extra></extra>",
+                          f"<br>End {available[bay]}{booked_risk}<extra></extra>",
         )
     failed = selected.loc[selected["unplanned_failure"]]
     if not failed.empty:
@@ -305,8 +323,10 @@ def main() -> None:
     cards[1].metric("Active scenario capacity", f"{scenario.bays} bays")
     cards[2].metric("Lookahead cost / engine", f"${optimized['mean_cost']:,.0f}")
     cards[3].metric("Lookahead failures", f"{int(optimized['unplanned_failures'])}")
-    st.caption(f"Active scenario · {scenario.duration} cycles per job · "
-               f"{scenario.risk_threshold:.0%} queue threshold · hypothetical costs")
+    settings = f"{scenario.duration} cycles per job · {scenario.risk_threshold:.0%} queue threshold"
+    if scenario.service_risk_limit is not None:
+        settings += f" · {scenario.service_risk_limit:.0%} service-date risk limit"
+    st.caption(f"Active scenario · {settings} · hypothetical costs")
 
     overview, engine, schedule, policies = st.tabs(
         ["Fleet overview", "Engine health", "Bay schedule", "Policy comparison"]
@@ -319,6 +339,13 @@ def main() -> None:
         schedule_view(events, scenario)
     with policies:
         policy_view(metrics, scenario.costs)
+        if scenario.service_risk_limit is not None:
+            planned = events.loc[events["policy"].eq(GUARDED_SCHEDULER), "planned_service_risk"]
+            exceptions = planned.gt(scenario.service_risk_limit).sum()
+            replans = int(metrics.loc[metrics["policy"].eq(GUARDED_SCHEDULER),
+                                      "planning_cycles_with_exceptions"].iloc[0])
+            st.caption(f"Risk limit · {replans} planning cycles required an exception. "
+                       f"{exceptions} completed bookings exceeded the estimated limit when planned.")
     st.caption("Research prototype using simulated engines. Scenario outcomes depend on the displayed assumptions.")
 
 

@@ -1,0 +1,5 @@
+risk_limit,bays,scenarios,fewer_failure_runs,more_failure_runs,total_failure_change,median_cost_delta,min_cost_delta,max_cost_delta,planned_services_over_limit
+0.0500,2,24,2,4,3,206.8500,-3502.4500,7460.2000,5
+0.0500,4,24,1,0,-1,0.0000,-2857.0000,391.2000,0
+0.1000,2,24,2,2,1,0.0000,-3616.5000,7497.6000,11
+0.1000,4,24,0,0,0,0.0000,-67.2500,133.4000,1

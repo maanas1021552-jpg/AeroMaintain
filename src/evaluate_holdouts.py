@@ -2,6 +2,7 @@
 
 import argparse
 from pathlib import Path
+from typing import Optional
 
 import joblib
 import numpy as np
@@ -16,7 +17,7 @@ from .data_loader import RAW_DIR, load_fd001
 from .failure_risk import HORIZON, RISK_MODEL_PATH, predict_failure_risk
 from .maintenance_cost import MaintenanceCosts
 from .predict_rul import MODEL_PATH, predict_rul
-from .scheduler import forecast_from_reference, replay_schedule
+from .scheduler import GUARDED_SCHEDULER, ServiceRiskLimit, forecast_from_reference, replay_schedule
 from .simulation import replay, summarize
 
 RESULTS_DIR = RAW_DIR.parents[1] / "results" / "evaluation"
@@ -62,10 +63,12 @@ def score_policies(
     rows: pd.DataFrame, risk: pd.Series, costs_by_start: pd.DataFrame,
     *, capacities=CAPACITIES, duration: int = SERVICE_DURATION,
     threshold: float = QUEUE_THRESHOLD, costs: MaintenanceCosts = MaintenanceCosts(),
+    service_limit: Optional[ServiceRiskLimit] = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     run_to_failure = replay(rows, {"run_to_failure": pd.Series(False, index=rows.index)})
     fixed_age_due = rows["cycle"].ge(FIXED_AGE).astype(float)
     scenarios = []
+    exception_cycles = {}
     for bays in capacities:
         fixed_age, _ = dispatch(rows, fixed_age_due, bays, duration, .5, "first_come")
         fixed_age["policy"] = "fixed_age"
@@ -73,14 +76,24 @@ def score_policies(
             dispatch(rows, risk, bays, duration, threshold, rule)[0]
             for rule in POLICIES
         ]
-        schedule = replay_schedule(rows, risk, costs_by_start, bays, duration)
-        scenarios.append(pd.concat([run_to_failure, fixed_age, *queues, schedule], ignore_index=True)
+        schedules = [replay_schedule(rows, risk, costs_by_start, bays, duration)]
+        if service_limit is not None:
+            guarded = replay_schedule(
+                rows, risk, costs_by_start, bays, duration, service_limit=service_limit,
+            )
+            exception_cycles[bays] = guarded.attrs["planning_cycles_with_exceptions"]
+            schedules.append(guarded)
+        scenarios.append(pd.concat([run_to_failure, fixed_age, *queues, *schedules], ignore_index=True)
                          .assign(bays=bays))
     events = pd.concat(scenarios, ignore_index=True)
     summary = pd.concat([
         summarize(run, costs).assign(bays=bays, duration=duration)
         for bays, run in events.groupby("bays")
     ], ignore_index=True)
+    if service_limit is not None:
+        summary["planning_cycles_with_exceptions"] = (
+            summary["bays"].map(exception_cycles).where(summary["policy"].eq(GUARDED_SCHEDULER))
+        )
     return summary, events
 
 
