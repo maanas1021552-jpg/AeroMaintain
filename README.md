@@ -31,7 +31,7 @@ If the local model artifacts already exist, run the Streamlit command directly. 
 
 Sidebar controls apply when you run a scenario. Fleet and engine histories represent original trajectories. The schedule and costs represent policy replays under the chosen hypothetical assumptions.
 
-The dashboard uses the README banner's pixel-art palette throughout. Each aircraft has its own cutaway in the 24-second loop. The airliner skims a runway, the courier enters a star tunnel, the racer runs a neon anti-gravity course, and the crosswing encounters a lightsaber duel. Between passes, the aircraft transforms and the status label switches between NASA C-MAPSS and Simulated Fleet.
+The dashboard uses the README banner's pixel-art palette throughout. The 24-second loop opens with regular sunset flybys. The racer jumps into hyperspace as it transforms into the crosswing, which encounters a lightsaber duel on its next pass. As the aircraft transforms, the status label switches between NASA C-MAPSS and Simulated Fleet.
 
 Enable **Limit risk at service** and run the scenario to compare cost-only and risk-limited lookahead side by side. The schedule hover text reports estimated failure risk before a booked start. The comparison view reports how many planning cycles could not keep every engine under the limit.
 

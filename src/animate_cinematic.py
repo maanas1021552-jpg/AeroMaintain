@@ -20,7 +20,7 @@ REFLECTIONS = {
 }
 AIRCRAFT_CYCLE = tuple(REFLECTIONS)
 FRAME_DURATION_MS = 50
-RACE_START, RACE_END = 27, 78
+HYPERSPACE_START, HYPERSPACE_END = 77, 102
 DUEL_START, DUEL_END = 43, 77
 LABELS = (("NASA C-MAPSS / FD001", "#ffdda2"), ("SIMULATED FLEET", "#c5e9ff"))
 SPRITE_ORIGIN = (43, 22)
@@ -155,85 +155,21 @@ def camera_crop(frame: int, x: int, y: int) -> tuple[int, int, int, int]:
     return left, top, left + width, top + height
 
 
-def draw_runway_pass(scene: Image.Image, frame: int) -> None:
-    """Low airliner pass over a lit runway."""
-    draw = ImageDraw.Draw(scene)
-    runway_top = 76
-    draw.polygon([(152, runway_top), (174, runway_top), (271, HEIGHT), (49, HEIGHT)], fill="#30334a")
-    for index in range(7):
-        depth = ((frame * 3 + index * 10) % 70) / 70
-        y = runway_top + round(35 * depth ** 2)
-        edge = round(11 + 95 * depth ** 2)
-        size = 1 + round(2 * depth)
-        for x in (163 - edge, 163 + edge):
-            draw.rectangle((x, y, x + size, y + 1), fill="#b6e7ff")
-        draw.rectangle((163 - size, y, 163 + size, y + size), fill="#ffe0a2")
-    x = 120 + round((frame - 44) * 2.3)
-    draw_aircraft(draw, x, 67 + round(2 * sin(frame / 5)), "airliner")
-
-
-def draw_courier_warp(scene: Image.Image, frame: int) -> None:
-    """The violet courier passes through a pixel-star tunnel."""
-    draw = ImageDraw.Draw(scene)
-    draw.rectangle((0, 0, WIDTH, HEIGHT), fill="#22203d")
-    center = (160, 57)
-    for index in range(36):
-        angle = index * tau / 36
-        phase = ((frame * 4 + index * 19) % 100) / 100
-        distance = 12 + 159 * phase ** 2
-        tail = max(7, distance - (5 + 31 * phase))
-        dx, dy = cos(angle), sin(angle) * .53
-        start = (round(center[0] + tail * dx), round(center[1] + tail * dy))
-        end = (round(center[0] + distance * dx), round(center[1] + distance * dy))
-        draw.line([start, end], fill=("#b598ed", "#6776a1", "#71ebf6")[index % 3])
-    draw_engine_trail(draw, 161, 57, frame)
-    draw_aircraft(draw, 161, 57, "courier")
-
-
-def draw_neon_race(scene: Image.Image, frame: int) -> None:
-    """Chase an anti-gravity racer down an original neon course."""
-    draw = ImageDraw.Draw(scene)
-    beat = frame - RACE_START
-    horizon = 41
-    turn = sin(beat / 7)
-    vanishing = 160 + round(24 * turn)
-    draw.rectangle((0, 0, WIDTH, HEIGHT), fill="#22203d")
-    for building in range(24):
-        left = (building * 16 - beat) % (WIDTH + 16) - 16
-        top = horizon - (6 + (building * 13) % 24)
-        draw.rectangle((left, top, left + 10, horizon), fill="#3d365a")
-        draw.point((left + 2, top + 3), fill="#71ebf6")
-    for y in range(horizon, HEIGHT):
-        depth = (y - horizon) / (HEIGHT - horizon)
-        center = vanishing + round((160 - vanishing) * depth + 31 * turn * depth * (1 - depth))
-        width = round(5 + 151 * depth)
-        strip = (round(30 / (.22 + depth)) + beat * 2) % 6
-        draw.line((center - width, y, center + width, y),
-                  fill="#454974" if strip < 3 else "#3f426b")
-        edge = "#f48bb5" if (y + beat * 4) % 15 < 7 else "#71ebf6"
-        draw.line((center - width, y, center - width + 2, y), fill=edge)
-        draw.line((center + width - 2, y, center + width, y), fill=edge)
-        if (round(20 / (.25 + depth)) + beat * 2) % 11 < 5:
-            for lane in (-1, 1):
-                x = center + width * lane // 3
-                draw.line((x, y, x + 1 + round(2 * depth), y), fill="#e8e3ee")
-    for index in range(7):
-        x = (index * 53 + beat * 17) % WIDTH
-        y = 20 + (index * 14 + beat * 5) % 85
-        draw.line((x - 10, y + 4, x, y), fill="#afa0d9")
-    for side, tint in [(-1, "#f48bb5"), (1, "#ffcd91")]:
-        rival_x = vanishing + side * 25 + round(8 * sin(beat / 6 + side))
-        rival_y = 61 + round(5 * sin(beat / 11 + side))
-        draw.polygon([(rival_x - 9, rival_y + 2), (rival_x - 5, rival_y - 2),
-                      (rival_x + 1, rival_y - 3), (rival_x + 10, rival_y + 1),
-                      (rival_x + 4, rival_y + 3)], fill=tint)
-        draw.line((rival_x - 12, rival_y + 3, rival_x - 6, rival_y + 3), fill="#ff9a84")
-    x = 157 + round(40 * sin(beat / 8))
-    y = 85 + round(2 * sin(beat / 2))
-    shadow = [(x - 27, y + 11), (x + 24, y + 10), (x + 32, y + 15), (x - 27, y + 16)]
-    draw.polygon(shadow, fill="#222641")
-    draw_engine_trail(draw, x, y, frame)
-    draw_aircraft(draw, x, y, "racer")
+def hyperspace_background(scene: Image.Image, x: int, y: int, frame: int) -> Image.Image:
+    """Flash into hyperspace behind the aircraft during the crosswing morph."""
+    tunnel = Image.new("RGB", scene.size, "#171b38")
+    draw = ImageDraw.Draw(tunnel)
+    for index in range(48):
+        angle = index * tau / 48
+        phase = ((frame * 7 + index * 19) % 100) / 100
+        distance = 12 + 170 * phase ** 2
+        tail = max(8, distance - (7 + 36 * phase))
+        dx, dy = cos(angle), sin(angle) * .60
+        start = (round(x + tail * dx), round(y + tail * dy))
+        end = (round(x + distance * dx), round(y + distance * dy))
+        draw.line([start, end], fill=("#e8f3ff", "#7197d9", "#71ebf6")[index % 3])
+    opacity = ease(HYPERSPACE_START, 83, frame) * (1 - ease(97, HYPERSPACE_END, frame))
+    return Image.blend(scene, tunnel, opacity)
 
 
 def draw_tie(draw: ImageDraw.ImageDraw, x: int, y: int) -> None:
@@ -302,14 +238,6 @@ def draw_starfighter_duel(scene: Image.Image, frame: int) -> None:
         draw.point((x + radius, y - radius), fill="#f5ae7e")
 
 
-CUTAWAYS = {
-    "airliner": (44, 72, draw_runway_pass),
-    "courier": (40, 77, draw_courier_warp),
-    "racer": (RACE_START, RACE_END, draw_neon_race),
-    "crosswing": (DUEL_START, DUEL_END, draw_starfighter_duel),
-}
-
-
 def render() -> None:
     wordmark = make_wordmark()
     sprites = {style: aircraft_sprite(style) for style in AIRCRAFT_CYCLE}
@@ -330,19 +258,21 @@ def flyby(style: str, departing: Image.Image, incoming: Image.Image,
     silhouette = ImageChops.lighter(departing.getchannel("A"), incoming.getchannel("A"))
     halo = silhouette.filter(ImageFilter.MaxFilter(7))
     frames = []
-    first, last, cutaway = CUTAWAYS[style]
     for frame in range(FRAME_COUNT):
         scene = Image.new("RGB", (WIDTH, HEIGHT))
         draw = ImageDraw.Draw(scene)
         draw_landscape(draw, frame)
-        if first <= frame <= last:
-            cutaway(scene, frame)
+        if style == "crosswing" and DUEL_START <= frame <= DUEL_END:
+            draw_starfighter_duel(scene, frame)
             shot = scene
         else:
             progress = frame / (FRAME_COUNT - 1)
             boost = max(0, (frame - 91) / (FRAME_COUNT - 1 - 91))
             x = round(-46 + WIDTH * progress + 130 * boost ** 2)
             y = round(69 - 14 * progress + 1.5 * sin(tau * progress * 2))
+            if style == "racer" and HYPERSPACE_START <= frame <= HYPERSPACE_END:
+                scene = hyperspace_background(scene, x, y, frame)
+                draw = ImageDraw.Draw(scene)
             draw_engine_trail(draw, x, y, frame)
             draw_boost(draw, x, y, frame)
             draw_transformation(scene, x, y, frame, departing, incoming, halo)
