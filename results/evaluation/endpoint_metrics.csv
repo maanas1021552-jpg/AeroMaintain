@@ -1,0 +1,9 @@
+metric,value,engines
+rul_mae,19.260434,100
+rul_rmse,27.802770,100
+near_failure_mae,8.880813,25
+risk_brier,0.033006,100
+reference_brier,0.138585,100
+risk_log_loss,0.143238,100
+mean_risk,0.126512,100
+observed_event_rate,0.160000,100

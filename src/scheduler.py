@@ -23,24 +23,36 @@ NEIGHBORS = 150
 SCHEDULER = "lookahead"
 
 
+def forecast_from_reference(
+    predictions: pd.Series, reference_predictions: pd.Series, reference_rul: pd.Series,
+    costs: MaintenanceCosts,
+) -> pd.DataFrame:
+    """Forecast each day using observed outcomes near the input point prediction."""
+    delays = np.arange(HORIZON + 1)
+    forecasts = np.empty((len(predictions), len(delays)))
+    truth = reference_rul.loc[reference_predictions.index].to_numpy()
+    point = reference_predictions.to_numpy()
+    failure_cost = costs.realized(True, 0)
+    for row, prediction in enumerate(predictions):
+        nearest = np.argsort(np.abs(point - prediction), kind="stable")[:NEIGHBORS]
+        remaining = truth[nearest, None] - delays
+        # Each historical outcome contributes either a planned or a failure cost.
+        estimated = np.where(remaining <= 0, failure_cost,
+                             costs.planned_service + costs.unused_life_per_cycle * remaining)
+        forecasts[row] = estimated.mean(axis=0)
+    return pd.DataFrame(forecasts, index=predictions.index, columns=delays)
+
+
 def cost_forecasts(operating: pd.DataFrame, point_rul: pd.Series,
                    costs: MaintenanceCosts) -> pd.DataFrame:
-    """Estimate date-specific costs from similar predictions on other engines."""
-    delays = np.arange(HORIZON + 1)
-    forecasts = pd.DataFrame(index=operating.index, columns=delays, dtype=float)
-    truth = operating["rul"].to_numpy()
-    point = point_rul.to_numpy()
+    """Forecast development costs out of fold with entire engines kept together."""
+    forecasts = pd.DataFrame(index=operating.index, columns=range(HORIZON + 1), dtype=float)
     folds = GroupKFold(n_splits=5)
-    failure_cost = costs.realized(True, 0)
-    for fit, held in folds.split(point, groups=operating["engine_id"]):
-        for row in held:
-            distance = np.abs(point[fit] - point[row])
-            nearest = np.argsort(distance, kind="stable")[:NEIGHBORS]
-            remaining = truth[fit[nearest], None] - delays
-            # Each historical outcome contributes either a planned or a failure cost.
-            estimated = np.where(remaining <= 0, failure_cost,
-                                 costs.planned_service + costs.unused_life_per_cycle * remaining)
-            forecasts.iloc[row] = estimated.mean(axis=0)
+    for fit, held in folds.split(point_rul, groups=operating["engine_id"]):
+        held_predictions = point_rul.iloc[held]
+        forecasts.loc[held_predictions.index] = forecast_from_reference(
+            held_predictions, point_rul.iloc[fit], operating["rul"], costs
+        )
     return forecasts
 
 

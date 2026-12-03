@@ -117,6 +117,20 @@ For each prospective start at delay $d < 20$, the estimated savings are $C_i(20)
 
 With four bays, the scheduler lowered the mean cost by $4,250 versus either queue while maintaining zero failures. With two bays, highest-risk-first performed better. Two lookahead jobs in that scenario were planned before their engines first crossed the queue threshold. The comparison varies both the planning rule and the forecast information it consumes. The empirical cost forecasts and policy outcomes are development results. [Comparison plot](results/phase4/scheduler_comparison.png) · [Metrics](results/phase4/scheduler_metrics.csv) · [Reservation events](results/phase4/scheduler_events.csv)
 
+### Held-out evaluation
+
+At the last observed cycle of each of NASA's 100 official test engines, the frozen Random Forest achieved **19.26 cycles MAE** and **27.80 cycles RMSE**. MAE was **8.88 cycles** among the 25 engines with at most 30 cycles left. The 20-cycle risk estimator had a Brier score of **0.0330**, versus **0.1386** when predicting the development event rate for every engine. Average predicted risk was 12.7% and the observed event rate was 16.0%. [Official endpoint metrics](results/evaluation/endpoint_metrics.csv)
+
+Separately, we replayed the frozen policies on 20 reserved run-to-failure engines. The scheduler's forecast reference and risk calibrator used development engines only. All planned service policies shared the same bay limits and 10-cycle job duration. The fixed-age policy entered a first-come queue at cycle 180. Failure repairs stayed outside the planned bay queue.
+
+| Bays | Run to failure | Fixed age | First come | Highest risk | Lookahead |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 20 / $100,000 | 12 / $74,500 | 5 / $45,725 | 5 / $45,775 | 5 / $45,650 |
+| 2 | 20 / $100,000 | 11 / $74,775 | 0 / $30,500 | 0 / $30,500 | 1 / $31,875 |
+| 4 | 20 / $100,000 | 8 / $65,175 | 0 / $31,675 | 0 / $31,675 | 0 / $27,275 |
+
+Each cell shows unplanned failures and mean cost per engine. The four-bay lookahead policy saved $4,400 per engine versus both queue rules, with zero failures across all three risk-based policies. At two bays the queue rules were cheaper and avoided one failure. These are single-scenario results from simulated engines with synchronized starts and hypothetical costs. [Holdout comparison](results/evaluation/holdout_policies.png) · [Policy metrics](results/evaluation/policy_metrics.csv) · [Event log](results/evaluation/policy_events.csv)
+
 ## Run locally
 
 Place `train_FD001.txt`, `test_FD001.txt`, and `RUL_FD001.txt` in `data/raw/`. Git ignores these files. The commands below were verified with Python 3.9.
@@ -135,6 +149,7 @@ python3.9 -m venv .venv
 .venv/bin/python -m src.simulation
 .venv/bin/python -m src.capacity_replay
 .venv/bin/python -m src.scheduler
+.venv/bin/python -m src.evaluate_holdouts
 ```
 
 Analysis results are saved under `results/`. Run each command with `--help` to see its data and output options. For example, use `--bays 1 2 4 --duration 10` to customize the capacity replay.
@@ -178,6 +193,6 @@ probability = predict_failure_risk(calibrator, predicted_cycles)
 | Stage | Status | Deliverable |
 | --- | --- | --- |
 | Data validation and exploration | Complete | Validated trajectories and degradation figures |
-| RUL modeling | In progress | Age-only, linear, and tree models compared on a fixed validation split |
+| RUL modeling | Evaluated | Model comparison and final scoring on official NASA test endpoints |
 | Failure risk and maintenance policy | Development complete | 20-cycle risk estimate, cost model, and three policy baselines |
-| Scheduling and dashboard | In progress | Capacity stress test and rolling reservations compared with queue rules |
+| Scheduling and dashboard | In progress | Held-out policy comparison complete, with sensitivity analysis and dashboard work remaining |
