@@ -29,9 +29,8 @@ def make_wordmark() -> Image.Image:
     return mask.resize((mask.width * 2, mask.height * 2), Image.Resampling.NEAREST)
 
 
-def draw_wordmark(image: Image.Image, mask: Image.Image, frame: int,
-                  *, center: tuple[int, int] = (84, 21)) -> None:
-    x, y = center[0] - mask.width // 2, center[1] - mask.height // 2
+def draw_wordmark(image: Image.Image, mask: Image.Image, frame: int) -> None:
+    x, y = 84 - mask.width // 2, 21 - mask.height // 2
     outline = Image.new("L", (mask.width + 2, mask.height + 2))
     outline.paste(mask, (1, 1))
     image.paste("#1e2545", (x - 1, y, x + mask.width + 1, y + mask.height + 2),
