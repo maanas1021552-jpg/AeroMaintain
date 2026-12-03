@@ -90,6 +90,43 @@ button[data-testid^="stBaseButton-primary"] {
   background: #ffcd91; border-color: #ffcd91; color: #2b233b; font-weight: 700;
 }
 button[data-testid^="stBaseButton-secondary"] {border-color: #a092b8;}
+
+/* View timelines move only the decorative strip. Chart and control rendering stays static. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    :is(.st-key-demo_2, .st-key-demo_4, [class*="st-key-plot_panel_"],
+        .st-key-policy_results, div[data-testid="stMetric"]) {
+      position: relative;
+      view-timeline: --panel-entry block;
+    }
+
+    :is(.st-key-demo_2, .st-key-demo_4, [class*="st-key-plot_panel_"],
+        .st-key-policy_results, div[data-testid="stMetric"])::after {
+      content: "";
+      position: absolute;
+      z-index: 1;
+      pointer-events: none;
+      top: 0;
+      left: 2%;
+      width: 28%;
+      height: 4px;
+      opacity: 0;
+      clip-path: polygon(0 0, 100% 0, 100% 50%, 86% 50%, 86% 100%, 13% 100%, 13% 50%, 0 50%);
+      background: repeating-linear-gradient(90deg, #fff3cc 0 5px, #ffcd91 5px 11px,
+                                            #b598ed 11px 15px, transparent 15px 17px);
+      animation: pixel-entry-sweep auto steps(15, end) both;
+      animation-timeline: --panel-entry;
+      animation-range: entry 5% entry 78%;
+    }
+  }
+}
+@keyframes pixel-entry-sweep {
+  0%   {opacity: 0; transform: translateX(0);}
+  25%  {opacity: 1;}
+  76%  {opacity: .85;}
+  100% {opacity: 0; transform: translateX(235%);}
+}
+
 @media (max-width: 760px) {
   .block-container {padding: 2.7rem 1rem;}
 }
@@ -371,15 +408,16 @@ def policy_view(metrics: pd.DataFrame, costs: MaintenanceCosts) -> None:
         "policy": "Policy", "mean_unused_cycles": "Unused cycles / engine",
         "mean_cost": "Cost / engine", "unplanned_failures": "Failures",
     })
-    st.dataframe(
-        comparison[["Policy", "Cost / engine", "Failures", "Unused cycles / engine"]],
-        hide_index=True,
-        column_config={
-            "Cost / engine": st.column_config.NumberColumn(format="dollar"),
-            "Unused cycles / engine": st.column_config.NumberColumn(format="%.2f"),
-        },
-    )
-    with st.expander("Cost breakdown"):
+    with st.container(key="policy_results"):
+        st.dataframe(
+            comparison[["Policy", "Cost / engine", "Failures", "Unused cycles / engine"]],
+            hide_index=True,
+            column_config={
+                "Cost / engine": st.column_config.NumberColumn(format="dollar"),
+                "Unused cycles / engine": st.column_config.NumberColumn(format="%.2f"),
+            },
+        )
+    with st.expander("Cost breakdown"), st.container(key="plot_panel_breakdown"):
         failures = ranking["unplanned_failures"] / ranking["engines"]
         chart = go.Figure()
         for name, values, color in [
