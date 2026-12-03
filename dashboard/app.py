@@ -95,10 +95,9 @@ section[data-testid="stSidebar"] {background: #242840; border-color: #65618a;}
   box-shadow: 5px 5px 0 #111322; padding: .55rem .7rem;
 }
 .st-key-pixel_hangar img {image-rendering: pixelated; max-height: 310px; object-fit: contain;}
-.pixel-label, .overline, .st-key-pixel_hangar h1 {
+.overline, .st-key-pixel_hangar h1 {
   font-family: ui-monospace, monospace; color: #ffcd91;
 }
-.pixel-label {margin: 0; letter-spacing: .09em; font-size: .76rem;}
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap;
@@ -439,7 +438,7 @@ def show_header(pixel: bool) -> None:
         with st.container(border=True, key="pixel_hangar"):
             st.markdown(
                 '<h1 class="sr-only">AeroMaintain</h1>'
-                '<p class="pixel-label">NASA C-MAPSS / FD001 · Simulated fleet</p>',
+                '<p class="sr-only">NASA C-MAPSS / FD001 · Simulated fleet</p>',
                 unsafe_allow_html=True,
             )
             st.image(PIXEL_BANNER, width="stretch")

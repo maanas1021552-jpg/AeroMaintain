@@ -6,8 +6,8 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 from .animate_aircraft import (
-    FRAME_COUNT, HEIGHT, WIDTH, draw_aircraft, draw_engine_trail, draw_landscape, draw_starfighter,
-    draw_wordmark, make_wordmark,
+    FRAME_COUNT, HEIGHT, WIDTH, WORDMARK_FONT, draw_aircraft, draw_engine_trail, draw_landscape,
+    draw_starfighter, draw_wordmark, make_wordmark,
 )
 
 OUTPUT = Path(__file__).resolve().parents[1] / "docs/assets/aeromaintain-cinematic-flyby.gif"
@@ -19,13 +19,46 @@ REFLECTIONS = {
     "crosswing": ((7, -1), (-13, -10), (-20, 1)),
 }
 AIRCRAFT_CYCLE = tuple(REFLECTIONS)
+LABELS = (("NASA C-MAPSS / FD001", "#ffdda2"), ("SIMULATED FLEET", "#c5e9ff"))
 SPRITE_ORIGIN = (43, 22)
 SPRITE_SIZE = (86, 44)
+Label = tuple[Image.Image, str]
 
 
 def ease(start: int, end: int, frame: int) -> float:
     fraction = min(1.0, max(0.0, (frame - start) / (end - start)))
     return fraction ** 2 * (3 - 2 * fraction)
+
+
+def flash_progress(frame: int) -> tuple[float, float]:
+    return ease(79, 87, frame), ease(90, 98, frame)
+
+
+def label_mask(text: str) -> Image.Image:
+    left, top, right, bottom = WORDMARK_FONT.getbbox(text)
+    mask = Image.new("L", (right - left, bottom - top))
+    ImageDraw.Draw(mask).text((-left, -top), text, font=WORDMARK_FONT, fill=255)
+    return mask
+
+
+def draw_label(shot: Image.Image, labels: tuple[Label, Label], frame: int,
+               focus: tuple[float, float]) -> None:
+    closing, opening = flash_progress(frame)
+    mask, color = labels[0] if frame < 89 else labels[1]
+    scale = 1 - closing if frame < 89 else opening
+    if scale <= 0:
+        return
+    # The label collapses into the aircraft's sparkle, then the next label expands out.
+    width, height = max(1, round(mask.width * scale)), max(1, round(mask.height * scale))
+    mask = mask.resize((width, height), Image.Resampling.NEAREST)
+    x = round(12 * scale + (focus[0] - width / 2) * (1 - scale))
+    y = round(3 * scale + (focus[1] - height / 2) * (1 - scale))
+    panel = Image.new("RGB", mask.size, color)
+    sweep = round((width + 12) * (frame % 40) / 39) - 6
+    draw = ImageDraw.Draw(panel)
+    draw.line((sweep + 3, 0, sweep, height - 1), fill="#fffdf5", width=2)
+    shot.paste("#202846", (x + 1, y + 1), mask)
+    shot.paste(panel, (x, y), mask)
 
 
 def draw_reflections(draw: ImageDraw.ImageDraw, x: int, y: int, frame: int, style: str) -> None:
@@ -70,7 +103,8 @@ def draw_transformation(scene: Image.Image, x: int, y: int, frame: int,
                         departing: Image.Image, incoming: Image.Image, halo: Image.Image) -> None:
     sprite = transform(departing, incoming, frame)
     position = (x - SPRITE_ORIGIN[0], y - SPRITE_ORIGIN[1])
-    light = ease(79, 87, frame) * (1 - ease(90, 98, frame))
+    closing, opening = flash_progress(frame)
+    light = closing * (1 - opening)
     if light:
         scene.paste("#f18bb0", position, halo.point(lambda value: round(value * light * .70)))
     scene.paste(sprite, position, sprite)
@@ -117,7 +151,7 @@ def camera_crop(frame: int, x: int, y: int) -> tuple[int, int, int, int]:
     width, height = round(WIDTH / zoom), round(HEIGHT / zoom)
     focus = 17 - 27 * ease(44, 58, frame) + 14 * ease(60, 72, frame)
     center_x = (WIDTH / 2) * (1 - tracking) + (x + focus) * tracking
-    center_y = (HEIGHT / 2) * (1 - tracking) + (y + 2) * tracking
+    center_y = (HEIGHT / 2) * (1 - tracking) + (y - 2) * tracking
     left = min(WIDTH - width, max(0, round(center_x - width / 2)))
     top = min(HEIGHT - height, max(0, round(center_y - height / 2)))
     return left, top, left + width, top + height
@@ -126,17 +160,20 @@ def camera_crop(frame: int, x: int, y: int) -> tuple[int, int, int, int]:
 def render() -> None:
     wordmark = make_wordmark()
     sprites = {style: aircraft_sprite(style) for style in AIRCRAFT_CYCLE}
+    labels = [(label_mask(text), color) for text, color in LABELS]
     frames = []
     for index, current in enumerate(AIRCRAFT_CYCLE):
         next_style = AIRCRAFT_CYCLE[(index + 1) % len(AIRCRAFT_CYCLE)]
-        frames.extend(flyby(current, sprites[current], sprites[next_style], wordmark))
+        outgoing, incoming = labels[index % 2], labels[(index + 1) % 2]
+        frames.extend(flyby(current, sprites[current], sprites[next_style], wordmark,
+                            (outgoing, incoming)))
 
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     frames[0].save(OUTPUT, save_all=True, append_images=frames[1:], duration=70, loop=0)
 
 
 def flyby(style: str, departing: Image.Image, incoming: Image.Image,
-          wordmark: Image.Image) -> list[Image.Image]:
+          wordmark: Image.Image, labels: tuple[Label, Label]) -> list[Image.Image]:
     silhouette = ImageChops.lighter(departing.getchannel("A"), incoming.getchannel("A"))
     halo = silhouette.filter(ImageFilter.MaxFilter(7))
     frames = []
@@ -152,12 +189,15 @@ def flyby(style: str, departing: Image.Image, incoming: Image.Image,
         draw_boost(draw, x, y, frame)
         draw_transformation(scene, x, y, frame, departing, incoming, halo)
         draw_reflections(draw, x, y, frame, style)
-        shot = scene.crop(camera_crop(frame, x, y)).resize((WIDTH, HEIGHT), Image.Resampling.NEAREST)
+        left, top, right, bottom = camera_crop(frame, x, y)
+        shot = scene.crop((left, top, right, bottom)).resize((WIDTH, HEIGHT), Image.Resampling.NEAREST)
         title_opacity = 1 - ease(24, 39, frame) + ease(86, 104, frame)
         if title_opacity:
             titled = shot.copy()
             draw_wordmark(titled, wordmark, frame)
             shot = Image.blend(shot, titled, title_opacity)
+        sparkle = ((x - left) * WIDTH / (right - left), (y - top) * HEIGHT / (bottom - top))
+        draw_label(shot, labels, frame, sparkle)
         pixels = shot.convert("P", palette=Image.Palette.ADAPTIVE, colors=128)
         frames.append(pixels.resize((WIDTH * 3, HEIGHT * 3), Image.Resampling.NEAREST))
     return frames
