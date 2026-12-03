@@ -19,6 +19,9 @@ REFLECTIONS = {
     "crosswing": ((7, -1), (-13, -10), (-20, 1)),
 }
 AIRCRAFT_CYCLE = tuple(REFLECTIONS)
+SUNSET_PASS = "airliner"
+SUNSET_START = 96
+SUN = (257, 44)
 LABELS = (("NASA C-MAPSS / FD001", "#ffdda2"), ("SIMULATED FLEET", "#c5e9ff"))
 SPRITE_ORIGIN = (43, 22)
 SPRITE_SIZE = (86, 44)
@@ -152,6 +155,52 @@ def camera_crop(frame: int, x: int, y: int) -> tuple[int, int, int, int]:
     return left, top, left + width, top + height
 
 
+def sunset_shot(scene: Image.Image, frame: int) -> Image.Image:
+    """Follow the courier from behind until it makes a small flash at the sun."""
+    draw = ImageDraw.Draw(scene)
+    beat = frame - SUNSET_START
+    travel = min(1.0, beat / 18)
+    x = round(154 + (SUN[0] - 154) * travel)
+    y = round(86 + (SUN[1] - 86) * travel)
+    if beat < 18:
+        scale = (1 - travel) ** 1.4
+
+        def polygon(points: list[tuple[int, int]], color: str) -> None:
+            draw.polygon([(x + round(dx * scale), y + round(dy * scale)) for dx, dy in points],
+                         fill=color)
+
+        for side in (-1, 1):
+            glow_x = x + round(side * 14 * scale)
+            glow = max(2, round(9 * scale))
+            draw.line((glow_x - 12, y + glow + 10, glow_x, y + 2), fill="#e88f91")
+            draw.line((glow_x - 6, y + glow + 5, glow_x, y + 1), fill="#ffcd91")
+        polygon([(-27, 3), (-24, -5), (-8, -3), (-4, -10), (4, -10), (8, -3),
+                 (24, -5), (27, 3), (10, 5), (5, 8), (-5, 8), (-10, 5)], "#211d3b")
+        polygon([(-24, 1), (-22, -3), (-8, 0), (-3, -8), (3, -8), (8, 0),
+                 (22, -3), (24, 1), (9, 4), (4, 6), (-4, 6), (-9, 4)], "#b598ed")
+        for side in (-1, 1):
+            polygon([(side * 17, -1), (side * 11, -1), (side * 10, 4), (side * 18, 3)],
+                    "#71ebf6")
+    elif beat <= 21:
+        radius = (4, 11, 7, 3)[beat - 18]
+        cx, cy = SUN
+        draw.polygon([(cx, cy - radius), (cx + 2, cy - 2), (cx + radius, cy),
+                      (cx + 2, cy + 2), (cx, cy + radius), (cx - 2, cy + 2),
+                      (cx - radius, cy), (cx - 2, cy - 2)], fill="#fffdf5")
+
+    # Pan toward the destination, and finish on the wide frame before the next pass.
+    follow = 1 - ease(13, 23, beat)
+    width = round(WIDTH / (1 + .22 * follow))
+    height = round(HEIGHT / (1 + .22 * follow))
+    center_x = WIDTH / 2 + (x + 26 - WIDTH / 2) * follow
+    center_y = HEIGHT / 2 + (y - 10 - HEIGHT / 2) * follow
+    left = min(WIDTH - width, max(0, round(center_x - width / 2)))
+    top = min(HEIGHT - height, max(0, round(center_y - height / 2)))
+    return scene.crop((left, top, left + width, top + height)).resize(
+        (WIDTH, HEIGHT), Image.Resampling.NEAREST,
+    )
+
+
 def render() -> None:
     wordmark = make_wordmark()
     sprites = {style: aircraft_sprite(style) for style in AIRCRAFT_CYCLE}
@@ -176,15 +225,20 @@ def flyby(style: str, departing: Image.Image, incoming: Image.Image,
         scene = Image.new("RGB", (WIDTH, HEIGHT))
         draw = ImageDraw.Draw(scene)
         draw_landscape(draw, frame)
-        progress = frame / (FRAME_COUNT - 1)
-        boost = max(0, (frame - 91) / (FRAME_COUNT - 1 - 91))
-        x = round(-46 + WIDTH * progress + 130 * boost ** 2)
-        y = round(69 - 14 * progress + 1.5 * sin(tau * progress * 2))
-        draw_engine_trail(draw, x, y, frame)
-        draw_boost(draw, x, y, frame)
-        draw_transformation(scene, x, y, frame, departing, incoming, halo)
-        draw_reflections(draw, x, y, frame, style)
-        shot = scene.crop(camera_crop(frame, x, y)).resize((WIDTH, HEIGHT), Image.Resampling.NEAREST)
+        if style == SUNSET_PASS and frame >= SUNSET_START:
+            shot = sunset_shot(scene, frame)
+        else:
+            progress = frame / (FRAME_COUNT - 1)
+            boost = max(0, (frame - 91) / (FRAME_COUNT - 1 - 91))
+            x = round(-46 + WIDTH * progress + 130 * boost ** 2)
+            y = round(69 - 14 * progress + 1.5 * sin(tau * progress * 2))
+            draw_engine_trail(draw, x, y, frame)
+            draw_boost(draw, x, y, frame)
+            draw_transformation(scene, x, y, frame, departing, incoming, halo)
+            draw_reflections(draw, x, y, frame, style)
+            shot = scene.crop(camera_crop(frame, x, y)).resize(
+                (WIDTH, HEIGHT), Image.Resampling.NEAREST,
+            )
         title_opacity = 1 - ease(24, 39, frame) + ease(86, 104, frame)
         if title_opacity:
             titled = shot.copy()
