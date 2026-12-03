@@ -98,29 +98,48 @@ button[data-testid^="stBaseButton-secondary"] {border-color: #a092b8;}
 
 @media (prefers-reduced-motion: no-preference) {
   [class*="st-key-view_entry_"] {
-    animation: pixel-view-enter 360ms steps(4, end) both;
+    animation: pixel-shutter 620ms steps(8, end) both;
+  }
+  [data-testid="stRadio"] [role="radiogroup"] label:active {
+    translate: 0 3px;
+    border-color: #ffcd91;
   }
   @supports ((animation-timeline: view()) and (animation-range: entry)) {
     :is(.st-key-demo_2, .st-key-demo_4, [class*="st-key-plot_panel_"]) {
-      animation: pixel-panel-seat auto steps(4, end) both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 28%;
+      position: relative;
+      view-timeline: --jet-pass block;
+    }
+    :is(.st-key-demo_2, .st-key-demo_4, [class*="st-key-plot_panel_"])::after {
+      content: "";
+      position: absolute;
+      z-index: 2;
+      pointer-events: none;
+      top: -12px;
+      left: 0;
+      width: 52px;
+      height: 24px;
+      opacity: 0;
+      clip-path: polygon(0 66%, 18% 66%, 18% 56%, 31% 56%, 22% 20%, 33% 20%,
+                         46% 48%, 70% 48%, 74% 37%, 84% 37%, 100% 58%, 100% 68%,
+                         85% 77%, 65% 77%, 48% 100%, 36% 100%, 45% 78%, 23% 78%,
+                         23% 82%, 6% 82%, 6% 74%, 0 74%);
+      background: linear-gradient(#e7edfa 0 50%, #fff3cc 50% 63%, #ff996d 63% 76%, #b598ed 76%);
+      animation: pixel-jet-pass auto steps(18, end) both;
+      animation-timeline: --jet-pass;
+      animation-range: entry 7% entry 78%;
     }
   }
 }
-@keyframes pixel-view-enter {
-  from {translate: 0 16px;}
-  to   {translate: 0 0;}
+@keyframes pixel-shutter {
+  from {clip-path: inset(0 0 88% 0);}
+  85%  {clip-path: inset(0 0 0 0);}
+  to   {clip-path: none;}
 }
-@keyframes pixel-panel-seat {
-  from {
-    translate: 0 12px;
-    box-shadow: 8px 8px 0 #111322, -4px -4px 0 #b598ed55;
-  }
-  to {
-    translate: 0 0;
-    box-shadow: 4px 4px 0 #111322, 0 0 0 #b598ed00;
-  }
+@keyframes pixel-jet-pass {
+  from {left: 0; opacity: 0;}
+  15%  {opacity: 1;}
+  88%  {opacity: 1;}
+  to   {left: calc(100% - 52px); opacity: 0;}
 }
 
 @media (max-width: 760px) {
