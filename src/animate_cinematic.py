@@ -3,18 +3,24 @@
 from math import sin, tau
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 from .animate_aircraft import (
-    FRAME_COUNT, HEIGHT, WIDTH, draw_aircraft, draw_engine_trail, draw_landscape,
+    FRAME_COUNT, HEIGHT, WIDTH, draw_aircraft, draw_engine_trail, draw_landscape, draw_starfighter,
     draw_wordmark, make_wordmark,
 )
 
 OUTPUT = Path(__file__).resolve().parents[1] / "docs/assets/aeromaintain-cinematic-flyby.gif"
-# Relative to the airliner's sprite origin, in order of appearance.
-REFLECTIONS = ((44, 20, 0), (59, -11, 10), (74, 3, 8))
-SPRITE_ORIGIN = (38, 19)
-SPRITE_SIZE = (78, 38)
+# Cockpit, wing and engine highlights, relative to each sprite's flight position.
+REFLECTIONS = {
+    "airliner": ((20, 0), (-11, 10), (3, 8)),
+    "courier": ((9, -2), (-20, 9), (-29, -5)),
+    "racer": ((5, -8), (-16, 8), (-25, 6)),
+    "crosswing": ((7, -1), (-13, -10), (-20, 1)),
+}
+AIRCRAFT_CYCLE = tuple(REFLECTIONS)
+SPRITE_ORIGIN = (43, 22)
+SPRITE_SIZE = (86, 44)
 
 
 def ease(start: int, end: int, frame: int) -> float:
@@ -22,8 +28,8 @@ def ease(start: int, end: int, frame: int) -> float:
     return fraction ** 2 * (3 - 2 * fraction)
 
 
-def draw_reflections(draw: ImageDraw.ImageDraw, x: int, y: int, frame: int) -> None:
-    for peak, dx, dy in REFLECTIONS:
+def draw_reflections(draw: ImageDraw.ImageDraw, x: int, y: int, frame: int, style: str) -> None:
+    for peak, (dx, dy) in zip((44, 59, 74), REFLECTIONS[style]):
         distance = abs(frame - peak)
         if distance > 4:
             continue
@@ -39,16 +45,17 @@ def draw_reflections(draw: ImageDraw.ImageDraw, x: int, y: int, frame: int) -> N
 
 def aircraft_sprite(style: str) -> Image.Image:
     sprite = Image.new("RGBA", SPRITE_SIZE)
-    draw_aircraft(ImageDraw.Draw(sprite), *SPRITE_ORIGIN, style)
+    painter = draw_starfighter if style == "crosswing" else draw_aircraft
+    painter(ImageDraw.Draw(sprite), *SPRITE_ORIGIN, style)
     return sprite
 
 
-def transform(airliner: Image.Image, courier: Image.Image, frame: int) -> Image.Image:
-    """Reveal the courier across the sprite with a traveling pixel dissolve."""
+def transform(departing: Image.Image, incoming: Image.Image, frame: int) -> Image.Image:
+    """Reveal the next aircraft across the sprite with a traveling pixel dissolve."""
     if frame <= 80:
-        return airliner
+        return departing
     if frame >= 95:
-        return courier
+        return incoming
     sweep = ease(80, 95, frame) * (SPRITE_SIZE[0] + 20) - 10
     pattern = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
     mask = Image.new("L", SPRITE_SIZE)
@@ -56,7 +63,31 @@ def transform(airliner: Image.Image, courier: Image.Image, frame: int) -> Image.
         255 if px + pattern[py % 4][px % 4] - 7.5 <= sweep else 0
         for py in range(mask.height) for px in range(mask.width)
     ])
-    return Image.composite(courier, airliner, mask)
+    return Image.composite(incoming, departing, mask)
+
+
+def draw_transformation(scene: Image.Image, x: int, y: int, frame: int,
+                        departing: Image.Image, incoming: Image.Image, halo: Image.Image) -> None:
+    sprite = transform(departing, incoming, frame)
+    position = (x - SPRITE_ORIGIN[0], y - SPRITE_ORIGIN[1])
+    light = ease(79, 87, frame) * (1 - ease(90, 98, frame))
+    if light:
+        scene.paste("#f18bb0", position, halo.point(lambda value: round(value * light * .70)))
+    scene.paste(sprite, position, sprite)
+    if not light:
+        return
+    scene.paste("#fff2b5", position, sprite.getchannel("A").point(
+        lambda value: round(value * light * .92)
+    ))
+    # A four-point sparkle stays anchored to the center as both silhouettes change.
+    draw = ImageDraw.Draw(scene)
+    radius = round(14 * light)
+    if radius >= 2:
+        draw.polygon([(x, y - radius), (x + 2, y - 2), (x + radius, y),
+                      (x + 2, y + 2), (x, y + radius), (x - 2, y + 2),
+                      (x - radius, y), (x - 2, y - 2)], fill="#fffdf5")
+        for dx, dy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+            draw.point((x + dx * (radius - 1), y + dy * (radius - 1)), fill="#ffe7c4")
 
 
 def draw_boost(draw: ImageDraw.ImageDraw, x: int, y: int, frame: int) -> None:
@@ -94,7 +125,20 @@ def camera_crop(frame: int, x: int, y: int) -> tuple[int, int, int, int]:
 
 def render() -> None:
     wordmark = make_wordmark()
-    airliner, courier = aircraft_sprite("airliner"), aircraft_sprite("courier")
+    sprites = {style: aircraft_sprite(style) for style in AIRCRAFT_CYCLE}
+    frames = []
+    for index, current in enumerate(AIRCRAFT_CYCLE):
+        next_style = AIRCRAFT_CYCLE[(index + 1) % len(AIRCRAFT_CYCLE)]
+        frames.extend(flyby(current, sprites[current], sprites[next_style], wordmark))
+
+    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    frames[0].save(OUTPUT, save_all=True, append_images=frames[1:], duration=70, loop=0)
+
+
+def flyby(style: str, departing: Image.Image, incoming: Image.Image,
+          wordmark: Image.Image) -> list[Image.Image]:
+    silhouette = ImageChops.lighter(departing.getchannel("A"), incoming.getchannel("A"))
+    halo = silhouette.filter(ImageFilter.MaxFilter(7))
     frames = []
     for frame in range(FRAME_COUNT):
         scene = Image.new("RGB", (WIDTH, HEIGHT))
@@ -106,19 +150,17 @@ def render() -> None:
         y = round(69 - 14 * progress + 1.5 * sin(tau * progress * 2))
         draw_engine_trail(draw, x, y, frame)
         draw_boost(draw, x, y, frame)
-        sprite = transform(airliner, courier, frame)
-        scene.paste(sprite, (x - SPRITE_ORIGIN[0], y - SPRITE_ORIGIN[1]), sprite)
-        draw_reflections(draw, x, y, frame)
+        draw_transformation(scene, x, y, frame, departing, incoming, halo)
+        draw_reflections(draw, x, y, frame, style)
         shot = scene.crop(camera_crop(frame, x, y)).resize((WIDTH, HEIGHT), Image.Resampling.NEAREST)
         title_opacity = 1 - ease(24, 39, frame) + ease(86, 104, frame)
         if title_opacity:
             titled = shot.copy()
             draw_wordmark(titled, wordmark, frame)
             shot = Image.blend(shot, titled, title_opacity)
-        frames.append(shot.resize((WIDTH * 3, HEIGHT * 3), Image.Resampling.NEAREST))
-
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    frames[0].save(OUTPUT, save_all=True, append_images=frames[1:], duration=70, loop=0)
+        pixels = shot.convert("P", palette=Image.Palette.ADAPTIVE, colors=128)
+        frames.append(pixels.resize((WIDTH * 3, HEIGHT * 3), Image.Resampling.NEAREST))
+    return frames
 
 
 if __name__ == "__main__":
