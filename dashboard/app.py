@@ -107,26 +107,30 @@ button[data-testid^="stBaseButton-secondary"] {border-color: #a092b8;}
   @supports ((animation-timeline: view()) and (animation-range: entry)) {
     :is(.st-key-demo_2, .st-key-demo_4, [class*="st-key-plot_panel_"]) {
       position: relative;
-      view-timeline: --jet-pass block;
+      view-timeline: --panel-burst block;
     }
+    :is(.st-key-demo_2, .st-key-demo_4, [class*="st-key-plot_panel_"])::before,
     :is(.st-key-demo_2, .st-key-demo_4, [class*="st-key-plot_panel_"])::after {
       content: "";
       position: absolute;
       z-index: 2;
       pointer-events: none;
-      top: -12px;
-      left: 0;
-      width: 52px;
-      height: 24px;
+      top: -4px;
+      width: 9px;
+      height: 9px;
       opacity: 0;
-      clip-path: polygon(0 66%, 18% 66%, 18% 56%, 31% 56%, 22% 20%, 33% 20%,
-                         46% 48%, 70% 48%, 74% 37%, 84% 37%, 100% 58%, 100% 68%,
-                         85% 77%, 65% 77%, 48% 100%, 36% 100%, 45% 78%, 23% 78%,
-                         23% 82%, 6% 82%, 6% 74%, 0 74%);
-      background: linear-gradient(#e7edfa 0 50%, #fff3cc 50% 63%, #ff996d 63% 76%, #b598ed 76%);
-      animation: pixel-jet-pass auto steps(18, end) both;
-      animation-timeline: --jet-pass;
-      animation-range: entry 7% entry 78%;
+      background: #fff9df;
+      animation: pixel-corner-burst auto steps(5, end) both;
+      animation-timeline: --panel-burst;
+    }
+    :is(.st-key-demo_2, .st-key-demo_4, [class*="st-key-plot_panel_"])::before {
+      left: 25px;
+      animation-range: entry 6% entry 67%;
+    }
+    :is(.st-key-demo_2, .st-key-demo_4, [class*="st-key-plot_panel_"])::after {
+      right: 25px;
+      transform: scaleX(-1);
+      animation-range: entry 23% entry 90%;
     }
   }
 }
@@ -135,11 +139,23 @@ button[data-testid^="stBaseButton-secondary"] {border-color: #a092b8;}
   85%  {clip-path: inset(0 0 0 0);}
   to   {clip-path: none;}
 }
-@keyframes pixel-jet-pass {
-  from {left: 0; opacity: 0;}
-  15%  {opacity: 1;}
-  88%  {opacity: 1;}
-  to   {left: calc(100% - 52px); opacity: 0;}
+@keyframes pixel-corner-burst {
+  from {
+    opacity: 0;
+    box-shadow: 0 0 #ffcd91, 0 0 #ffe4a9, 0 0 #faadc4, 0 0 #d795ef,
+                0 0 #b598ed, 0 0 #8edfff, 0 0 #ff996d, 0 0 #fff3cc;
+  }
+  28% {
+    opacity: 1;
+    box-shadow: -8px 0 #ffcd91, 0 -8px #ffe4a9, 9px 0 #faadc4, 0 9px #d795ef,
+                15px -8px #b598ed, 18px 8px #8edfff, -9px 9px #ff996d, 10px 16px #fff3cc;
+  }
+  62% {opacity: .85;}
+  to {
+    opacity: 0;
+    box-shadow: -20px 0 #ffcd91, 0 -31px #ffe4a9, 28px 0 #faadc4, 0 23px #d795ef,
+                38px -22px #b598ed, 53px 19px #8edfff, -19px 23px #ff996d, 23px 35px #fff3cc;
+  }
 }
 
 @media (max-width: 760px) {
