@@ -22,6 +22,7 @@ AIRCRAFT_CYCLE = tuple(REFLECTIONS)
 SUNSET_PASS = "airliner"
 SUNSET_START = 96
 SUN = (257, 44)
+DUEL_START, DUEL_END = 43, 77
 LABELS = (("NASA C-MAPSS / FD001", "#ffdda2"), ("SIMULATED FLEET", "#c5e9ff"))
 SPRITE_ORIGIN = (43, 22)
 SPRITE_SIZE = (86, 44)
@@ -201,6 +202,72 @@ def sunset_shot(scene: Image.Image, frame: int) -> Image.Image:
     )
 
 
+def draw_tie(draw: ImageDraw.ImageDraw, x: int, y: int) -> None:
+    draw.rectangle((x - 25, y - 3, x + 25, y + 4), fill="#1d2037")
+    draw.line((x - 24, y - 2, x + 24, y - 2), fill="#7f8baa", width=2)
+    for panel in (x - 22, x + 22):
+        outline = [(panel - 8, y), (panel - 5, y - 14), (panel + 5, y - 14),
+                   (panel + 8, y), (panel + 5, y + 14), (panel - 5, y + 14)]
+        draw.polygon(outline, fill="#202138", outline="#a0a7bf", width=2)
+        draw.line((panel, y - 12, panel, y + 12), fill="#4e597b")
+        draw.line((panel - 6, y, panel + 6, y), fill="#4e597b")
+    draw.ellipse((x - 11, y - 10, x + 11, y + 10), fill="#929bb8", outline="#22243b", width=2)
+    draw.ellipse((x - 6, y - 6, x + 6, y + 6), fill="#242a47")
+    draw.line((x - 5, y, x + 5, y), fill="#66799b")
+    draw.line((x, y - 5, x, y + 5), fill="#66799b")
+
+
+def draw_duelist(draw: ImageDraw.ImageDraw, x: int, feet: int, facing: int,
+                 tip: tuple[int, int], *, cape: bool) -> None:
+    dark = "#201d33"
+    top = feet - 30
+    if cape:
+        draw.polygon([(x - 4, top + 10), (x + 3, top + 10), (x + 10, feet - 1),
+                      (x - 7, feet - 2)], fill=dark)
+        draw.polygon([(x - 5, top + 9), (x - 4, top + 2), (x - 1, top),
+                      (x + 3, top + 1), (x + 6, top + 9)], fill=dark)
+        draw.line((x - 4, top + 8, x + 4, top + 8), fill="#5b5275")
+    else:
+        draw.rectangle((x - 3, top + 1, x + 3, top + 8), fill=dark)
+        draw.line((x - 2, top + 1, x + 4, top + 2), fill="#bc9978")
+    draw.rectangle((x - 4, top + 10, x + 4, feet - 9), fill=dark)
+    for side in (-1, 1):
+        draw.line((x + side * 2, feet - 10, x + side * 5, feet), fill=dark, width=3)
+    hand = (x + facing * 11, top + 15)
+    draw.line([(x + facing * 2, top + 13), hand], fill=dark, width=4)
+    aura = "#e93e70" if cape else "#53c8ff"
+    draw.line([hand, tip], fill=aura, width=5)
+    draw.line([hand, tip], fill="#fff8ee", width=2)
+    draw.line([(hand[0] - facing * 2, hand[1] + 1), hand], fill="#464158", width=3)
+
+
+def draw_starfighter_duel(scene: Image.Image, frame: int) -> None:
+    """A brief, stylized saber clash on the crosswing's pass."""
+    draw = ImageDraw.Draw(scene)
+    beat = frame - DUEL_START
+    approach = ease(0, 14, beat) * (1 - ease(20, 34, beat))
+    left = round(79 + 44 * approach)
+    right = WIDTH - left
+    left_y = 76 + round(2 * sin(tau * beat / 34))
+    right_y = 76 - round(2 * sin(tau * beat / 34))
+    contact = ease(10, 15, beat) * (1 - ease(17, 22, beat))
+    left_tip = (round(left + 34 + (WIDTH / 2 - left - 34) * contact),
+                round((23 + 8 * sin(beat * .55)) * (1 - contact) + 36 * contact))
+    right_tip = (round(right - 34 + (WIDTH / 2 - right + 34) * contact),
+                 round((23 - 8 * sin(beat * .55)) * (1 - contact) + 36 * contact))
+    draw_starfighter(draw, left, left_y, "crosswing")
+    draw_tie(draw, right, right_y)
+    draw_duelist(draw, left + 2, left_y - 3, 1, left_tip, cape=False)
+    draw_duelist(draw, right - 2, right_y - 10, -1, right_tip, cape=True)
+    if 15 <= beat <= 17:
+        x, y = WIDTH // 2, 36
+        radius = (5, 8, 4)[beat - 15]
+        draw.line((x - radius, y, x + radius, y), fill="#fff2ac", width=2)
+        draw.line((x, y - radius, x, y + radius), fill="#ffffff", width=2)
+        draw.point((x - radius, y + radius), fill="#f5ae7e")
+        draw.point((x + radius, y - radius), fill="#f5ae7e")
+
+
 def render() -> None:
     wordmark = make_wordmark()
     sprites = {style: aircraft_sprite(style) for style in AIRCRAFT_CYCLE}
@@ -227,6 +294,9 @@ def flyby(style: str, departing: Image.Image, incoming: Image.Image,
         draw_landscape(draw, frame)
         if style == SUNSET_PASS and frame >= SUNSET_START:
             shot = sunset_shot(scene, frame)
+        elif style == "crosswing" and DUEL_START <= frame <= DUEL_END:
+            draw_starfighter_duel(scene, frame)
+            shot = scene
         else:
             progress = frame / (FRAME_COUNT - 1)
             boost = max(0, (frame - 91) / (FRAME_COUNT - 1 - 91))
