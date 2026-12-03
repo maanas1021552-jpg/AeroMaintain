@@ -21,6 +21,7 @@ BLUE = "#C0D8F6"
 AMBER = "#FFCD91"
 SLATE = "#A6AFCD"
 GRID = "#494460"
+CHART_INK = "#F5EEF9"
 POLICIES = {
     "lookahead": ("Lookahead", MINT),
     GUARDED_SCHEDULER: ("Risk-limited lookahead", AMBER),
@@ -91,8 +92,14 @@ button[data-testid^="stBaseButton-primary"] {
 }
 button[data-testid^="stBaseButton-secondary"] {border-color: #a092b8;}
 
-/* Settle each main panel in a few pixel steps while its offset shadow catches up. */
+[data-testid="stElementContainer"][data-stale="true"]:has([data-testid="stPlotlyChart"]) {
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  [class*="st-key-view_entry_"] {
+    animation: pixel-view-enter 360ms steps(4, end) both;
+  }
   @supports ((animation-timeline: view()) and (animation-range: entry)) {
     :is(.st-key-demo_2, .st-key-demo_4, [class*="st-key-plot_panel_"]) {
       animation: pixel-panel-seat auto steps(4, end) both;
@@ -100,6 +107,10 @@ button[data-testid^="stBaseButton-secondary"] {border-color: #a092b8;}
       animation-range: entry 0% entry 28%;
     }
   }
+}
+@keyframes pixel-view-enter {
+  from {translate: 0 16px;}
+  to   {translate: 0 0;}
 }
 @keyframes pixel-panel-seat {
   from {
@@ -251,12 +262,14 @@ def demo_view() -> None:
 def style_chart(fig: go.Figure, height: int = 345) -> go.Figure:
     fig.update_layout(
         template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(color="#DDD8EB", family="ui-monospace, monospace", size=12),
+        font=dict(color=CHART_INK, family="ui-monospace, monospace", size=12),
         margin=dict(l=10, r=24, t=14, b=20), height=height,
         hoverlabel=dict(bgcolor="#192936", font_color="#F5FAFD"),
+        transition=dict(duration=0),
+        legend=dict(font=dict(color=CHART_INK), itemclick=False, itemdoubleclick=False),
     )
-    fig.update_xaxes(gridcolor=GRID, zerolinecolor=GRID, automargin=True)
-    fig.update_yaxes(gridcolor=GRID, zerolinecolor=GRID, automargin=True)
+    fig.update_xaxes(gridcolor=GRID, zerolinecolor=GRID, tickfont_color=CHART_INK, automargin=True)
+    fig.update_yaxes(gridcolor=GRID, zerolinecolor=GRID, tickfont_color=CHART_INK, automargin=True)
     return fig
 
 
@@ -383,7 +396,8 @@ def policy_view(metrics: pd.DataFrame, costs: MaintenanceCosts) -> None:
             text = [f"${value:,.0f}" if chart_key == "cost" else f"{value:d}" for value in values]
             fig = go.Figure(go.Bar(
                 x=values, y=labels, orientation="h", marker_color=colors,
-                text=text, textposition="outside", cliponaxis=False, hoverinfo="skip",
+                text=text, textposition="outside", outsidetextfont=dict(color=CHART_INK),
+                cliponaxis=False, hoverinfo="skip",
             ))
             fig.update_xaxes(range=[0, max(1, values.max()) * 1.25],
                              tickprefix="$" if chart_key == "cost" else "", rangemode="tozero")
@@ -445,7 +459,8 @@ def main() -> None:
     scenario = scenario_controls()
     view = st.radio("Dashboard view", VIEWS, horizontal=True, label_visibility="collapsed", key="view")
     if view == "Demo":
-        demo_view()
+        with st.container(key="view_entry_demo"):
+            demo_view()
         return
 
     fleet, history, _, _ = load_fleet(versions)
@@ -462,23 +477,24 @@ def main() -> None:
         settings += f" · {scenario.service_risk_limit:.0%} service-date risk limit"
     st.caption(f"Active scenario · {settings} · hypothetical costs")
 
-    if view == "Fleet overview":
-        fleet_view(history, scenario.risk_threshold)
-    elif view == "Engine health":
-        engine_view(history, scenario.risk_threshold)
-    elif view == "Bay schedule":
-        with st.container(border=True, key="plot_panel_bays"):
-            panel_heading("Service bay timeline")
-            schedule_view(events, scenario)
-    else:
-        policy_view(metrics, scenario.costs)
-        if scenario.service_risk_limit is not None:
-            planned = events.loc[events["policy"].eq(GUARDED_SCHEDULER), "planned_service_risk"]
-            exceptions = planned.gt(scenario.service_risk_limit).sum()
-            replans = int(metrics.loc[metrics["policy"].eq(GUARDED_SCHEDULER),
-                                      "planning_cycles_with_exceptions"].iloc[0])
-            st.caption(f"Risk limit · {replans} planning cycles required an exception. "
-                       f"{exceptions} completed bookings exceeded the estimated limit when planned.")
+    with st.container(key=f"view_entry_{VIEWS.index(view)}"):
+        if view == "Fleet overview":
+            fleet_view(history, scenario.risk_threshold)
+        elif view == "Engine health":
+            engine_view(history, scenario.risk_threshold)
+        elif view == "Bay schedule":
+            with st.container(border=True, key="plot_panel_bays"):
+                panel_heading("Service bay timeline")
+                schedule_view(events, scenario)
+        else:
+            policy_view(metrics, scenario.costs)
+            if scenario.service_risk_limit is not None:
+                planned = events.loc[events["policy"].eq(GUARDED_SCHEDULER), "planned_service_risk"]
+                exceptions = planned.gt(scenario.service_risk_limit).sum()
+                replans = int(metrics.loc[metrics["policy"].eq(GUARDED_SCHEDULER),
+                                          "planning_cycles_with_exceptions"].iloc[0])
+                st.caption(f"Risk limit · {replans} planning cycles required an exception. "
+                           f"{exceptions} completed bookings exceeded the estimated limit when planned.")
     st.caption("Research prototype using simulated engines. Scenario outcomes depend on the displayed assumptions.")
 
 
