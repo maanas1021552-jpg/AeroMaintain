@@ -21,7 +21,7 @@ def dispatch(
     rows: pd.DataFrame, risk: pd.Series, bays: int, duration: int,
     threshold: float, policy: str,
 ) -> tuple[pd.DataFrame, int]:
-    """Serve a sticky queue on a synchronized fleet clock, with failure before dispatch."""
+    """Serve queued engines on the fleet clock, with failure before dispatch."""
     if bays < 1 or duration < 1 or not 0 <= threshold <= 1 or policy not in POLICIES:
         raise ValueError("Expected positive bays and duration, a valid threshold, and a known policy")
 
@@ -30,7 +30,8 @@ def dispatch(
     releases: list[int] = []
     events = []
     peak_waiting = 0
-    timeline = rows.assign(risk=risk).groupby("cycle", sort=True)
+    clock = "fleet_cycle" if "fleet_cycle" in rows else "cycle"
+    timeline = rows.assign(risk=risk).groupby(clock, sort=True)
 
     for cycle, snapshot in timeline:
         while releases and releases[0] <= cycle:

@@ -131,6 +131,23 @@ Separately, we replayed the frozen policies on 20 reserved run-to-failure engine
 
 Each cell shows unplanned failures and mean cost per engine. The four-bay lookahead policy saved $4,400 per engine versus both queue rules, with zero failures across all three risk-based policies. At two bays the queue rules were cheaper and avoided one failure. These are single-scenario results from simulated engines with synchronized starts and hypothetical costs. [Holdout comparison](results/evaluation/holdout_policies.png) · [Policy metrics](results/evaluation/policy_metrics.csv) · [Event log](results/evaluation/policy_events.csv)
 
+### Sensitivity · Staggered arrivals and maintenance assumptions
+
+We ran 24 seeded scenarios on the same reserved trajectories with two and four bays. Eight draws sample from ranges of 6–15 cycles for service duration, $0–$60,000 for disruption per failure, and $250–$1,000 for the unused-life charge per cycle. Each draw is replayed with synchronized arrivals and with entry offsets sampled over 0–30 or 0–90 fleet cycles. Model inputs retain each engine's own service age. Queues and the optimizer use the fleet clock. The optimizer considers engines once they have arrived and refreshes reservations every five fleet cycles.
+
+Comparisons are paired so that the queue rules and lookahead scheduler see the same costs, service durations, and arrivals in each run. The runs reuse the same 20 engines, so the spread indicates sensitivity to the scenario assumptions. [Scenario results](results/evaluation/stress_outcomes.csv) · [Paired comparison](results/evaluation/stress_comparison.png)
+
+| Bays | Arrival offset | Lookahead cheaper vs. highest-risk-first | Lookahead had more failures | Median cost difference per engine |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 0 cycles | 7 / 8 | 0 / 8 | −$4,371 |
+| 2 | 0–30 cycles | 8 / 8 | 2 / 8 | −$4,405 |
+| 2 | 0–90 cycles | 5 / 8 | 5 / 8 | −$552 |
+| 4 | 0 cycles | 8 / 8 | 0 / 8 | −$5,757 |
+| 4 | 0–30 cycles | 7 / 8 | 2 / 8 | −$6,520 |
+| 4 | 0–90 cycles | 8 / 8 | 1 / 8 | −$6,097 |
+
+With four bays, lookahead reduced costs in 23 of 24 scenarios but increased failures in three. With two bays and the widest arrival spread, it caused more failures in five of eight scenarios. A policy that minimizes this cost model can accept more failures to avoid servicing engines early. [Full sensitivity summary](results/evaluation/stress_summary.csv)
+
 ## Run locally
 
 Place `train_FD001.txt`, `test_FD001.txt`, and `RUL_FD001.txt` in `data/raw/`. Git ignores these files. The commands below were verified with Python 3.9.
@@ -150,6 +167,8 @@ python3.9 -m venv .venv
 .venv/bin/python -m src.capacity_replay
 .venv/bin/python -m src.scheduler
 .venv/bin/python -m src.evaluate_holdouts
+.venv/bin/python -m src.stress_policies
+.venv/bin/python -m unittest discover -s tests
 ```
 
 Analysis results are saved under `results/`. Run each command with `--help` to see its data and output options. For example, use `--bays 1 2 4 --duration 10` to customize the capacity replay.
@@ -195,4 +214,4 @@ probability = predict_failure_risk(calibrator, predicted_cycles)
 | Data validation and exploration | Complete | Validated trajectories and degradation figures |
 | RUL modeling | Evaluated | Model comparison and final scoring on official NASA test endpoints |
 | Failure risk and maintenance policy | Development complete | 20-cycle risk estimate, cost model, and three policy baselines |
-| Scheduling and dashboard | In progress | Held-out policy comparison complete, with sensitivity analysis and dashboard work remaining |
+| Scheduling and dashboard | In progress | Held-out policy and sensitivity comparisons complete, with dashboard work remaining |

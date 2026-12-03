@@ -88,7 +88,8 @@ def replay_schedule(rows: pd.DataFrame, risk: pd.Series, forecasts: pd.DataFrame
     release_cycles: list[int] = []
     resolved: set[int] = set()
     events = []
-    timeline = rows.assign(queue_risk=risk).groupby("cycle", sort=True)
+    clock = "fleet_cycle" if "fleet_cycle" in rows else "cycle"
+    timeline = rows.assign(queue_risk=risk).groupby(clock, sort=True)
     for cycle, snapshot in timeline:
         release_cycles = [release for release in release_cycles if release > cycle]
         active = snapshot.loc[~snapshot["engine_id"].isin(resolved)]

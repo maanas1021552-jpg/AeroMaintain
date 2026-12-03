@@ -100,13 +100,19 @@ def plot_policies(metrics: pd.DataFrame, output: Path) -> None:
     fig.savefig(output, dpi=180)
 
 
-def evaluate(data_dir: Path, model_path: Path, risk_path: Path,
-             output_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
-    train, test, labels = load_fd001(data_dir)
+def policy_splits(train: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Separate pre-failure development references from complete policy holdout runs."""
     membership = split_engines(pd.Index(train["engine_id"]))
     split = train["engine_id"].map(membership)
     reference = train.loc[split.eq("validation") & train["rul"].gt(0)]
     holdout = train.loc[split.eq("policy_holdout")]
+    return reference, holdout
+
+
+def evaluate(data_dir: Path, model_path: Path, risk_path: Path,
+             output_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+    train, test, labels = load_fd001(data_dir)
+    reference, holdout = policy_splits(train)
     operating = holdout.loc[holdout["rul"].gt(0)]
 
     model = joblib.load(model_path)

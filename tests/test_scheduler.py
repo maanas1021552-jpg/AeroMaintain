@@ -36,3 +36,24 @@ class SchedulerTests(TestCase):
         events = replay_schedule(rows, risk, forecasts, bays=1, duration=2)
         self.assertEqual(events["event_cycle"].tolist(), [2])
         self.assertEqual(events["unplanned_failure"].tolist(), [True])
+
+    def test_optimizer_defers_when_no_start_saves_money(self):
+        self.assertEqual(reserve(np.array([[0, -1]]), np.ones(3), 2), [])
+
+    def test_optimizer_does_not_book_through_a_full_bay(self):
+        self.assertEqual(reserve(np.array([[5, 7]]), np.zeros(3), 2), [])
+
+    def test_staggered_arrival_keeps_engine_age_and_fleet_time_separate(self):
+        rows = pd.DataFrame({
+            "engine_id": [7, 7, 9, 9, 9],
+            "cycle": [1, 2, 1, 2, 3],
+            "fleet_cycle": [1, 2, 2, 3, 4],
+            "rul": [1, 0, 2, 1, 0],
+        })
+        risk = pd.Series([0.9, 0.9, 0.9], index=[0, 2, 3])
+        forecasts = pd.DataFrame([[0, *([50] * 20)]] * 3, index=risk.index)
+        events = replay_schedule(rows, risk, forecasts, bays=1, duration=2).set_index("engine_id")
+        self.assertEqual(events.loc[7, "event_cycle"], 1)
+        # The second engine enters after the initial plan and fails before the next replan.
+        self.assertEqual(events.loc[9, "event_cycle"], 4)
+        self.assertTrue(events.loc[9, "unplanned_failure"])
