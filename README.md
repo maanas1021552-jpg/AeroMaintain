@@ -10,7 +10,7 @@ Can remaining useful life (RUL) estimates help schedule maintenance within fleet
 
 ## Streamlit dashboard
 
-Explore the 20 reserved FD001 engines, inspect sensor readings and predicted failure risk, and replay maintenance policies under a shared service-bay limit. Start with four bays, then set capacity to two and select **Run scenario** to see how the preferred policy changes.
+Explore the 20 reserved FD001 engines, inspect sensor readings and predicted failure risk, and replay maintenance policies under a shared service-bay limit.
 
 ```bash
 .venv/bin/python -m pip install -r requirements.txt
@@ -23,6 +23,7 @@ If the local model artifacts already exist, run the Streamlit command directly. 
 
 | View | What to explore |
 | --- | --- |
+| Demo | Open the two-bay and four-bay benchmark scenarios without configuring the sidebar. |
 | Fleet overview | Rank operating engines by estimated 20-cycle failure risk at a selected observation cycle. |
 | Engine health | Inspect a sensor's history and see the RUL and failure-risk estimates available at a selected cycle. |
 | Bay schedule | View actual occupancy in the simulation replay, identify failures, and export the event log. |
@@ -31,6 +32,14 @@ If the local model artifacts already exist, run the Streamlit command directly. 
 Sidebar controls apply when you run a scenario. Fleet and engine histories represent original trajectories. The schedule and costs represent policy replays under the chosen hypothetical assumptions.
 
 Enable **Limit risk at service** and run the scenario to compare cost-only and risk-limited lookahead side by side. The schedule hover text reports estimated failure risk before a booked start. The comparison view reports how many planning cycles could not keep every engine under the limit.
+
+### A two-minute demo
+
+1. On **Demo**, select **Run 4-bay demo**. Lookahead saves $4,400 per engine compared with either queue rule, with zero simulated failures.
+2. Return to **Demo** and select **Run 2-bay demo**. The queue rules now cost less and avoid one failure relative to lookahead.
+3. Open **Bay schedule** to show what the capacity limit means for individual jobs. Then open **Engine health** to trace a failure-risk estimate back to the sensor history.
+
+Run through both presets once before presenting so their results are cached. The dashboard runs locally and needs the FD001 files and both model artifacts.
 
 ## Results
 

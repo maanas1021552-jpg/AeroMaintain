@@ -1,6 +1,7 @@
 """AeroMaintain's interactive FD001 simulation dashboard."""
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional
 
 import joblib
@@ -15,11 +16,11 @@ from src.maintenance_cost import MaintenanceCosts
 from src.predict_rul import MODEL_PATH, predict_rul
 from src.scheduler import DEFAULT_RISK_LIMIT, GUARDED_SCHEDULER, ServiceRiskLimit, service_forecasts
 
-MINT = "#71E5C7"
+MINT = "#B4ED97"
 BLUE = "#8BB6FF"
 AMBER = "#F8BE74"
 SLATE = "#A4B4C3"
-GRID = "#233542"
+GRID = "#283936"
 POLICIES = {
     "lookahead": ("Lookahead", MINT),
     GUARDED_SCHEDULER: ("Risk-limited lookahead", AMBER),
@@ -31,29 +32,52 @@ POLICIES = {
 
 CSS = """
 <style>
-.block-container {max-width: 1500px; padding: 2.1rem 2.8rem 3rem;}
-header[data-testid="stHeader"] {background: rgba(11,18,26,.94);}
-section[data-testid="stSidebar"] {border-right: 1px solid #263743;}
+.block-container {max-width: 1490px; padding: 3.65rem 2.8rem 3rem;}
+header[data-testid="stHeader"] {background: rgba(13,20,27,.95);}
+section[data-testid="stSidebar"] {border-right: 1px solid #2c3a39;}
 div[data-testid="stMetric"] {
-  padding: 1rem 1.15rem; background: #111e28; border: 1px solid #253746;
-  border-radius: 12px; font-variant-numeric: tabular-nums;
+  padding: .85rem 1.1rem; background: #152129; border: 1px solid #2c3c3d;
+  border-radius: 14px; font-variant-numeric: tabular-nums;
 }
 div[data-testid="stMetricValue"] {font-weight: 670; letter-spacing: -.045em;}
-button[data-testid="stBaseButton-primaryFormSubmit"] {color: #0B2420; font-weight: 700;}
+button[data-testid^="stBaseButton-primary"] {color: #14251a; font-weight: 710;}
+button[data-testid^="stBaseButton-secondary"] {border-color: #486052;}
 .hero {
-  background: radial-gradient(ellipse at 89% -15%, #224b4b, transparent 55%),
-              linear-gradient(110deg, #101d28, #142730);
-  border: 1px solid #2b424d; border-radius: 16px; padding: 1.8rem 2rem;
-  margin-bottom: .4rem;
+  display: grid; grid-template-columns: 1.65fr 1fr; align-items: center; gap: 2rem;
+  background: radial-gradient(ellipse at 95% 25%, #254434 0, transparent 63%),
+              linear-gradient(125deg, #192820, #111b24 78%);
+  border: 1px solid #394c3c; border-radius: 20px; padding: 1.65rem 2rem;
 }
-.hero h1 {font-size: clamp(2.25rem, 5vw, 3.75rem); line-height: 1; margin: .4rem 0 .75rem;
-          padding: 0; letter-spacing: -.065em;}
-.hero p {color: #b6c7d3; margin: 0; max-width: 70ch;}
-.hero .source {color: #91e1ce; letter-spacing: .11em; font-size: .72rem;
-               text-transform: uppercase; font-weight: 650;}
+.hero h1 {font-size: clamp(2.25rem, 5vw, 4.25rem); line-height: 1; margin: .48rem 0 .55rem;
+          padding: 0; letter-spacing: -.075em; font-weight: 770; color: #f4f8ef;}
+.hero p {color: #bccdc1; margin: 0; font-size: 1rem;}
+.overline {color: #b4ed97; letter-spacing: .13em; font-size: .69rem;
+           text-transform: uppercase; font-weight: 680;}
+.process {display: grid; grid-template-columns: 1fr; gap: .45rem; margin: 0; padding: 0;
+          list-style: none; color: #e5eedf; font-size: .83rem;}
+.process li {display: flex; justify-content: space-between; gap: 1rem; align-items: center;
+             padding: .54rem .68rem; border: 1px solid #435748; border-radius: 8px;
+             background: rgba(15,29,23,.5);}
+.process span {color: #a8c3ac; font-size: .72rem; white-space: nowrap;}
+[data-testid="stRadio"] [role="radiogroup"] {gap: .4rem; flex-wrap: wrap;}
+[data-testid="stRadio"] [role="radiogroup"] label {
+  border: 1px solid #2a3b38; border-radius: 9px; padding: .37rem .65rem;
+  background: #172229; margin: 0;
+}
+[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) {
+  border-color: #79976c; background: #293a2c;
+}
+.st-key-demo_2, .st-key-demo_4 {border-radius: 16px; border-color: #38483d;
+                           background: linear-gradient(165deg, #1b2828, #141e25 72%);}
+.demo-card h3 {font-size: 1.44rem; padding: .25rem 0 .62rem; letter-spacing: -.02em;}
+.demo-card .result {display: flex; align-items: center; justify-content: space-between;
+                    gap: .8rem; padding: .47rem 0; border-top: 1px solid #37453e;}
+.demo-card .result strong {color: #f1f5ee;}
+.demo-card .result span {color: #bac6bd; font-size: .87rem; text-align: right;}
+.demo-card .preferred strong {color: #b4ed97;}
 @media (max-width: 760px) {
   .block-container {padding: 2.7rem 1rem;}
-  .hero {padding: 1.3rem 1.15rem;}
+  .hero {grid-template-columns: 1fr; gap: 1.2rem; padding: 1.3rem 1.15rem;}
 }
 </style>
 """
@@ -62,6 +86,8 @@ FILES = (
     RAW_DIR / "train_FD001.txt", RAW_DIR / "test_FD001.txt",
     RAW_DIR / "RUL_FD001.txt", MODEL_PATH, RISK_MODEL_PATH,
 )
+BENCHMARK = Path(__file__).resolve().parents[1] / "results/evaluation/policy_metrics.csv"
+VIEWS = ("Demo", "Fleet overview", "Engine health", "Bay schedule", "Policy comparison")
 
 
 @dataclass(frozen=True)
@@ -100,32 +126,84 @@ def run_scenario(scenario: Scenario, file_versions: tuple[int, ...]):
     )
 
 
+def control_values(defaults: Scenario) -> dict:
+    return dict(
+        control_bays=defaults.bays, control_duration=defaults.duration,
+        control_threshold=round(defaults.risk_threshold * 100), control_use_limit=False,
+        control_limit=round(DEFAULT_RISK_LIMIT * 100), control_planned=defaults.costs.planned_service,
+        control_repair=defaults.costs.unplanned_repair, control_disruption=defaults.costs.disruption,
+        control_unused=defaults.costs.unused_life_per_cycle,
+    )
+
+
+def demo_preset(bays: int) -> None:
+    defaults = Scenario(bays=bays)
+    st.session_state.update(control_values(defaults), active_scenario=defaults, view="Policy comparison")
+
+
 def scenario_controls() -> Scenario:
-    st.sidebar.header("Scenario")
+    defaults = Scenario()
+    for key, value in control_values(defaults).items():
+        st.session_state.setdefault(key, value)
+    st.sidebar.header("Scenario controls")
     with st.sidebar.form("scenario"):
-        bays = st.slider("Service bays", 1, 8, 4)
-        duration = st.slider("Service duration (cycles)", 1, 20, 10)
-        threshold = st.slider("Queue risk threshold", 10, 90, 50, 5,
+        bays = st.slider("Service bays", 1, 8, key="control_bays")
+        duration = st.slider("Service duration (cycles)", 1, 20, key="control_duration")
+        threshold = st.slider("Queue risk threshold", 10, 90, step=5, key="control_threshold",
                               format="%d%%", help="Applied to the two predictive queue rules.")
-        use_limit = st.checkbox("Limit risk at service", help=(
+        use_limit = st.checkbox("Limit risk at service", key="control_use_limit", help=(
             "Add a lookahead policy that minimizes over-limit plans first, then cost."
         ))
         limit = st.slider(
-            "Service-date risk limit", 0, 50, round(DEFAULT_RISK_LIMIT * 100), 5, format="%d%%",
+            "Service-date risk limit", 0, 50, step=5, format="%d%%", key="control_limit",
             help="Used only when the service-date risk limit is enabled.",
         )
         with st.expander("Cost assumptions ($)"):
-            planned = st.number_input("Planned service", 0, 500_000, 20_000, 1_000)
-            repair = st.number_input("Unplanned repair", 0, 500_000, 70_000, 1_000)
-            disruption = st.number_input("Disruption per failure", 0, 500_000, 30_000, 1_000)
-            unused = st.number_input("Unused life per cycle", 0, 10_000, 500, 50)
+            planned = st.number_input("Planned service", 0, 500_000, step=1_000, key="control_planned")
+            repair = st.number_input("Unplanned repair", 0, 500_000, step=1_000, key="control_repair")
+            disruption = st.number_input(
+                "Disruption per failure", 0, 500_000, step=1_000, key="control_disruption"
+            )
+            unused = st.number_input("Unused life per cycle", 0, 10_000, step=50, key="control_unused")
         if st.form_submit_button("Run scenario", type="primary", width="stretch"):
             st.session_state["active_scenario"] = Scenario(
                 bays, duration, threshold / 100, MaintenanceCosts(planned, repair, disruption, unused),
                 limit / 100 if use_limit else None,
             )
+            if st.session_state.get("view", "Demo") == "Demo":
+                st.session_state["view"] = "Policy comparison"
     st.sidebar.caption("All engines start together. Each planned service occupies one bay.")
     return st.session_state.get("active_scenario", Scenario())
+
+
+def demo_view() -> None:
+    st.subheader("When does planning ahead pay off?")
+    st.caption("20 reserved FD001 engines · 10 cycles per service · benchmark cost assumptions")
+    recorded = pd.read_csv(BENCHMARK)
+    for bay_count, column in zip((2, 4), st.columns(2, gap="medium")):
+        policies = recorded.loc[recorded["bays"].eq(bay_count)].set_index("policy")
+        contenders = policies.loc[["highest_risk", "lookahead"]].sort_values("mean_cost")
+        winner = contenders.index[0]
+        with column, st.container(border=True, key=f"demo_{bay_count}"):
+            comparisons = []
+            for policy, result in contenders.iterrows():
+                preferred = " preferred" if policy == winner else ""
+                failures = int(result["unplanned_failures"])
+                outcome = "failure" if failures == 1 else "failures"
+                comparisons.append(
+                    f'<div class="result{preferred}"><strong>{POLICIES[policy][0]}</strong>'
+                    f'<span>${result["mean_cost"]:,.0f} / engine · {failures} {outcome}</span></div>'
+                )
+            parts = "".join(comparisons)
+            st.markdown(
+                f'<div class="demo-card"><div class="overline">{bay_count} service bays</div>'
+                f'<h3>{POLICIES[winner][0]} costs less</h3>{parts}</div>',
+                unsafe_allow_html=True,
+            )
+            st.button(f"Run {bay_count}-bay demo", on_click=demo_preset, args=(bay_count,),
+                      type="primary" if bay_count == 4 else "secondary", width="stretch")
+    st.caption("Demo buttons reset the controls to the benchmark settings. First-come and "
+               "highest-risk-first tied at two bays in this replay.")
 
 
 def style_chart(fig: go.Figure, height: int = 345) -> go.Figure:
@@ -301,9 +379,13 @@ def main() -> None:
                        initial_sidebar_state="expanded")
     st.markdown(CSS, unsafe_allow_html=True)
     st.markdown(
-        '<div class="hero"><div class="source">NASA C-MAPSS FD001 · Simulated fleet</div>'
-        '<h1>AeroMaintain</h1>'
-        '<p>Explore engine health and compare maintenance decisions under limited bay capacity.</p></div>',
+        '<div class="hero">'
+        '<div><div class="overline">NASA C-MAPSS / FD001</div><h1>AeroMaintain</h1>'
+        '<p>Fleet maintenance planning for simulated turbofan engines.</p></div>'
+        '<ol class="process" aria-label="Maintenance decision pipeline">'
+        '<li>Sensor readings <span>Operating data</span></li>'
+        '<li>Failure risk <span>20-cycle horizon</span></li>'
+        '<li>Bay reservations <span>Rolling schedule</span></li></ol></div>',
         unsafe_allow_html=True,
     )
     missing = [str(path.relative_to(RAW_DIR.parents[1])) for path in FILES if not path.is_file()]
@@ -315,29 +397,32 @@ def main() -> None:
 
     versions = tuple(path.stat().st_mtime_ns for path in FILES)
     scenario = scenario_controls()
+    view = st.radio("Dashboard view", VIEWS, horizontal=True, label_visibility="collapsed", key="view")
+    if view == "Demo":
+        demo_view()
+        return
+
     fleet, history, _, _ = load_fleet(versions)
     metrics, events = run_scenario(scenario, versions)
-    optimized = metrics.loc[metrics["policy"].eq("lookahead")].iloc[0]
+    lowest_cost = metrics.loc[metrics["mean_cost"].idxmin()]
     cards = st.columns(4)
-    cards[0].metric("Engine trajectories", f"{fleet['engine_id'].nunique()}")
-    cards[1].metric("Active scenario capacity", f"{scenario.bays} bays")
-    cards[2].metric("Lookahead cost / engine", f"${optimized['mean_cost']:,.0f}")
-    cards[3].metric("Lookahead failures", f"{int(optimized['unplanned_failures'])}")
+    cards[0].metric("Simulated engines", f"{fleet['engine_id'].nunique()}")
+    cards[1].metric("Service capacity", f"{scenario.bays} {'bay' if scenario.bays == 1 else 'bays'}")
+    cards[2].metric("Lowest cost / engine", f"${lowest_cost['mean_cost']:,.0f}",
+                    help=POLICIES[lowest_cost["policy"]][0])
+    cards[3].metric("Fewest unplanned failures", f"{int(metrics['unplanned_failures'].min())}")
     settings = f"{scenario.duration} cycles per job · {scenario.risk_threshold:.0%} queue threshold"
     if scenario.service_risk_limit is not None:
         settings += f" · {scenario.service_risk_limit:.0%} service-date risk limit"
     st.caption(f"Active scenario · {settings} · hypothetical costs")
 
-    overview, engine, schedule, policies = st.tabs(
-        ["Fleet overview", "Engine health", "Bay schedule", "Policy comparison"]
-    )
-    with overview:
+    if view == "Fleet overview":
         fleet_view(history, scenario.risk_threshold)
-    with engine:
+    elif view == "Engine health":
         engine_view(history, scenario.risk_threshold)
-    with schedule:
+    elif view == "Bay schedule":
         schedule_view(events, scenario)
-    with policies:
+    else:
         policy_view(metrics, scenario.costs)
         if scenario.service_risk_limit is not None:
             planned = events.loc[events["policy"].eq(GUARDED_SCHEDULER), "planned_service_risk"]
