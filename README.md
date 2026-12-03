@@ -6,7 +6,29 @@
 
 Can remaining useful life (RUL) estimates help schedule maintenance within fleet capacity and reduce expected costs and unplanned failures? AeroMaintain studies this question using NASA’s FD001 trajectories.
 
-[Results](#results) · [Run locally](#run-locally) · [Figures](#presentation-figures) · [Roadmap](#roadmap)
+[Dashboard](#streamlit-dashboard) · [Results](#results) · [Run locally](#run-locally) · [Figures](#presentation-figures) · [Roadmap](#roadmap)
+
+## Streamlit dashboard
+
+Explore the 20 reserved FD001 engines, inspect sensor readings and predicted failure risk, and replay maintenance policies under a shared service-bay limit. Start with four bays, then set capacity to two and select **Run scenario** to see how the preferred policy changes.
+
+```bash
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m src.predict_rul
+.venv/bin/python -m src.failure_risk
+.venv/bin/python -m streamlit run dashboard/app.py
+```
+
+If the local model artifacts already exist, run the Streamlit command directly. The dashboard uses Streamlit and Plotly from the Python environment.
+
+| View | What to explore |
+| --- | --- |
+| Fleet overview | Rank operating engines by estimated 20-cycle failure risk at a selected observation cycle. |
+| Engine health | Inspect a sensor's history and see the RUL and failure-risk estimates available at a selected cycle. |
+| Bay schedule | View actual occupancy in the simulation replay, identify failures, and export the event log. |
+| Policy comparison | Compare failures, unused life, mean cost, and cost components across all five policies. |
+
+Sidebar controls apply when you run a scenario. Fleet and engine histories represent original trajectories. The schedule and costs represent policy replays under the chosen hypothetical assumptions.
 
 ## Results
 
@@ -214,4 +236,4 @@ probability = predict_failure_risk(calibrator, predicted_cycles)
 | Data validation and exploration | Complete | Validated trajectories and degradation figures |
 | RUL modeling | Evaluated | Model comparison and final scoring on official NASA test endpoints |
 | Failure risk and maintenance policy | Development complete | 20-cycle risk estimate, cost model, and three policy baselines |
-| Scheduling and dashboard | In progress | Held-out policy and sensitivity comparisons complete, with dashboard work remaining |
+| Scheduling and dashboard | Implemented | Rolling reservations, held-out sensitivity tests, and an interactive Streamlit dashboard |

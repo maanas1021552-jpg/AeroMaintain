@@ -60,24 +60,25 @@ def score_endpoints(
 
 def score_policies(
     rows: pd.DataFrame, risk: pd.Series, costs_by_start: pd.DataFrame,
+    *, capacities=CAPACITIES, duration: int = SERVICE_DURATION,
+    threshold: float = QUEUE_THRESHOLD, costs: MaintenanceCosts = MaintenanceCosts(),
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    costs = MaintenanceCosts()
     run_to_failure = replay(rows, {"run_to_failure": pd.Series(False, index=rows.index)})
     fixed_age_due = rows["cycle"].ge(FIXED_AGE).astype(float)
     scenarios = []
-    for bays in CAPACITIES:
-        fixed_age, _ = dispatch(rows, fixed_age_due, bays, SERVICE_DURATION, .5, "first_come")
+    for bays in capacities:
+        fixed_age, _ = dispatch(rows, fixed_age_due, bays, duration, .5, "first_come")
         fixed_age["policy"] = "fixed_age"
         queues = [
-            dispatch(rows, risk, bays, SERVICE_DURATION, QUEUE_THRESHOLD, rule)[0]
+            dispatch(rows, risk, bays, duration, threshold, rule)[0]
             for rule in POLICIES
         ]
-        schedule = replay_schedule(rows, risk, costs_by_start, bays, SERVICE_DURATION)
+        schedule = replay_schedule(rows, risk, costs_by_start, bays, duration)
         scenarios.append(pd.concat([run_to_failure, fixed_age, *queues, schedule], ignore_index=True)
                          .assign(bays=bays))
     events = pd.concat(scenarios, ignore_index=True)
     summary = pd.concat([
-        summarize(run, costs).assign(bays=bays, duration=SERVICE_DURATION)
+        summarize(run, costs).assign(bays=bays, duration=duration)
         for bays, run in events.groupby("bays")
     ], ignore_index=True)
     return summary, events
